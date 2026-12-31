@@ -5,7 +5,7 @@ A real terminal in Dispatch, as a page under **Controls**. Shells run on the mac
 - **Tabs and splits**, kept per project. Drag tabs to reorder them, drag the line between two panes to size them, double-click a tab to rename it.
 - **Any terminal in a window of its own.** The window outlives a reload of the app, and closing it brings the terminal back to its tab.
 - **Sessions outlive the page.** Leave it, reload it, or open it on another device: the screen, the scrollback and the running program are as they were. They end when you close them, when the shell exits, or when Dispatch stops.
-- **Copy and paste** the way each platform does it, plus a right-click menu, copy on select, and OSC 52 (vim and tmux on the far side of an ssh copying to your clipboard). Pasting several lines into a shell that would run each one as it lands asks first.
+- **Copy and paste** the way each platform does it, plus a right-click menu, copy on select, and OSC 52 (vim and tmux on the far side of an ssh copying to your clipboard, while its terminal is on screen). Pasting several lines into a shell that would run each one as it lands asks first.
 - **Search** in the scrollback, clickable links (Ctrl/⌘+click), themes, and a row of the keys a phone's keyboard lacks.
 - The shells it finds: PowerShell, Windows PowerShell, Git Bash, Command Prompt and every WSL distribution on Windows; your login shell and the rest of `/etc/shells` on macOS and Linux. Add one of your own under Settings → Plugins → Terminal → Custom shell.
 

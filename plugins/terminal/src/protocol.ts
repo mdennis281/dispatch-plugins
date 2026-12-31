@@ -85,6 +85,8 @@ export type Frame =
   /** Output, or a bell, in a session this view is not attached to. */
   | { t: "act"; s: string; bell?: true }
   | { t: "bell"; s: string }
+  /** A program put this on the clipboard (OSC 52), as base64. Only to views that have the session on screen. */
+  | { t: "copy"; s: string; d: string }
   | { t: "hb" }
   /** The server is ending this stream on purpose: open another at once. */
   | { t: "again" };

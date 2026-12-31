@@ -13,7 +13,7 @@ import { WebglAddon } from "@xterm/addon-webgl";
 import { Terminal } from "@xterm/xterm";
 import type { HostState, Prefs } from "../protocol.js";
 import { copyText, readClipboard, safePaste } from "./clipboard.js";
-import { commandFor, isMac, type Command } from "./keys.js";
+import { commandFor, isMac, letterOf, type Command } from "./keys.js";
 import type { Link, Viewer } from "./link.js";
 import { resetInTurn, resizeInTurn } from "./redraw.js";
 import { isLight, schemeFor } from "./schemes.js";
@@ -57,6 +57,10 @@ export class TermView implements Viewer {
   private arriving = false;
   /** The first screen after opening is not news. */
   private settled = false;
+  /** The search bar is open, and marks its match by selecting it. */
+  private finding = false;
+  /** A mouse button is down in it: what is selected now, a person selects. */
+  private pointing = false;
   private prefs: Prefs;
   hooks: Hooks | undefined;
 
@@ -88,8 +92,14 @@ export class TermView implements Viewer {
     this.term.onBinary((data) => this.type(data));
     this.term.attachCustomKeyEventHandler((e) => this.key(e));
     this.term.onSelectionChange(() => {
+      if (this.finding && !this.pointing) return;
       if (this.prefs.copyOnSelect && this.term.hasSelection()) void copyText(this.term.getSelection());
     });
+    this.el.addEventListener("mousedown", () => {
+      this.pointing = true;
+      // xterm says what was selected when the button comes up, wherever that is. After that:
+      document.addEventListener("mouseup", () => setTimeout(() => (this.pointing = false)), { capture: true, once: true });
+    }, true);
     // Capture: xterm has its own listener on the textarea inside, which would paste unasked.
     this.el.addEventListener("paste", (e) => this.pasted(e), true);
     this.el.addEventListener("contextmenu", (e) => this.rightClick(e), true);
@@ -114,18 +124,8 @@ export class TermView implements Viewer {
     parser.registerCsiHandler({ prefix: "?", intermediates: "$", final: "p" }, yes);
     parser.registerDcsHandler({ intermediates: "$", final: "q" }, yes);
     for (const osc of [4, 10, 11, 12]) parser.registerOscHandler(osc, isQuestion);
-    // OSC 52: a program over there (vim, tmux) copies to the clipboard here. Reading it back is refused.
-    parser.registerOscHandler(52, (data) => {
-      const text = data.slice(data.indexOf(";") + 1);
-      if (text !== "?" && document.hasFocus()) {
-        try {
-          void copyText(new TextDecoder().decode(Uint8Array.from(atob(text), (c) => c.charCodeAt(0))));
-        } catch {
-          /* not base64 */
-        }
-      }
-      return true;
-    });
+    // The clipboard: `copied`.
+    parser.registerOscHandler(52, yes);
   }
 
   /* --------------------------------------------------------- on the page */
@@ -253,6 +253,16 @@ export class TermView implements Viewer {
     this.flash.set(({ bell }) => ({ bell: bell + 1 }));
   }
 
+  /** A program over there (vim, tmux) copies to the clipboard here. */
+  copied(base64: string): void {
+    if (!document.hasFocus()) return;
+    try {
+      void copyText(new TextDecoder().decode(Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))));
+    } catch {
+      /* not base64 */
+    }
+  }
+
   /* -------------------------------------------------------------- input */
 
   private type(data: string): void {
@@ -276,8 +286,9 @@ export class TermView implements Viewer {
   private key(e: KeyboardEvent): boolean {
     if (e.isComposing) return true;
     const mod = isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
+    const letter = letterOf(e);
     const copy =
-      (mod && !e.altKey && e.code === "KeyC" && (e.shiftKey || isMac || this.term.hasSelection())) ||
+      (mod && !e.altKey && letter === "c" && (e.shiftKey || isMac || this.term.hasSelection())) ||
       (e.ctrlKey && !e.shiftKey && e.key === "Insert");
     if (copy) {
       if (e.type === "keydown") void this.copy();
@@ -286,7 +297,7 @@ export class TermView implements Viewer {
       return false;
     }
     // Left to the browser, whose paste event needs no permission.
-    if ((mod && !e.altKey && e.code === "KeyV") || (e.shiftKey && !e.ctrlKey && e.key === "Insert")) return false;
+    if ((mod && !e.altKey && letter === "v") || (e.shiftKey && !e.ctrlKey && e.key === "Insert")) return false;
     const command = commandFor(e, isMac);
     if (command === undefined) return true;
     if (e.type === "keydown") this.hooks?.command(command);
@@ -352,6 +363,7 @@ export class TermView implements Viewer {
 
   find(text: string, opts: { back?: boolean; matchCase: boolean; regex: boolean; typing?: boolean }): void {
     if (!text) return this.endFind();
+    this.finding = true;
     const options: ISearchOptions = {
       caseSensitive: opts.matchCase,
       regex: opts.regex,
@@ -372,6 +384,7 @@ export class TermView implements Viewer {
   }
 
   endFind(): void {
+    this.finding = false;
     this.search.clearDecorations();
     this.found.set({ index: -1, count: 0 });
   }

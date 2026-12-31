@@ -141,6 +141,23 @@ describe("Hub", () => {
     hub.dispose();
   });
 
+  it("copies where the terminal is on screen, and not again when its output is sent again", async () => {
+    const { hub, start } = rig();
+    const { s, pty } = start();
+    const [on, off] = [page(), page()];
+    await hub.open(on.sink, [{ s: "s1" }]);
+    await hub.open(off.sink, []);
+    await until("the screen", () => on.of("snap").length === 1);
+    pty.print("\x1b]52;c;aGk=\x07");
+    await s.snapshot();
+    expect(on.of("copy")).toEqual([{ t: "copy", s: "s1", d: "aGk=" }]);
+    // Shown there later, it is sent the output with the sequence in it, and nothing to copy.
+    hub.view((off.frames[0] as Extract<Frame, { t: "hello" }>).view)!.attach({ s: "s1", from: { n: 0, ...size } });
+    expect(off.text()).toContain("aGk=");
+    expect(off.of("copy")).toEqual([]);
+    hub.dispose();
+  });
+
   it("rings once a second at most, and not at all for a page that is behind", async () => {
     const { hub, start } = rig();
     const { s, pty } = start();

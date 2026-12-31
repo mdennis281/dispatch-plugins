@@ -204,7 +204,7 @@ class Link {
     return keys.every((k3) => prefs[k3] === next[k3]) ? prefs : next;
   }
   take(frame) {
-    var _a2, _b2, _c3;
+    var _a2, _b2, _c3, _d2;
     const { state } = this;
     switch (frame.t) {
       case "hello": {
@@ -231,11 +231,13 @@ class Link {
         }));
       case "bell":
         return (_a2 = this.viewers.get(frame.s)) == null ? void 0 : _a2.bell();
+      case "copy":
+        return (_b2 = this.viewers.get(frame.s)) == null ? void 0 : _b2.copied(frame.d);
       case "snap":
         if (!this.viewers.has(frame.s)) return;
         this.offsets.set(frame.s, frame.n);
         this.sizes.set(frame.s, { cols: frame.cols, rows: frame.rows });
-        return (_b2 = this.viewers.get(frame.s)) == null ? void 0 : _b2.snapshot(frame.d, frame.cols, frame.rows);
+        return (_c3 = this.viewers.get(frame.s)) == null ? void 0 : _c3.snapshot(frame.d, frame.cols, frame.rows);
       case "o": {
         const viewer = this.viewers.get(frame.s);
         const at2 = this.offsets.get(frame.s);
@@ -251,7 +253,7 @@ class Link {
       case "size":
         if (!this.viewers.has(frame.s)) return;
         this.sizes.set(frame.s, { cols: frame.cols, rows: frame.rows });
-        return (_c3 = this.viewers.get(frame.s)) == null ? void 0 : _c3.resized(frame.cols, frame.rows);
+        return (_d2 = this.viewers.get(frame.s)) == null ? void 0 : _d2.resized(frame.cols, frame.rows);
       case "hb":
       case "again":
         return;
@@ -14203,11 +14205,17 @@ async function readClipboard() {
 }
 const safePaste = (text) => text.replaceAll("\x1B", "");
 const isMac = /mac|iphone|ipad/i.test(navigator.platform);
+function letterOf({ key, code }) {
+  var _a2;
+  if (/^[\p{ASCII}\p{Script=Latin}]$/u.test(key)) return key.toLowerCase();
+  return (_a2 = /^Key([A-Z])$/.exec(code)) == null ? void 0 : _a2[1].toLowerCase();
+}
 function commandFor(e, mac) {
   const mod = mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
   if (mod && !e.altKey) {
-    if (e.code === "KeyF" && (mac || e.shiftKey)) return "find";
-    if (mac && e.code === "KeyK" && !e.shiftKey) return "clear";
+    const letter = letterOf(e);
+    if (letter === "f" && (mac || e.shiftKey)) return "find";
+    if (mac && letter === "k" && !e.shiftKey) return "clear";
     if (e.key === "=" || e.key === "+") return "font-up";
     if (e.key === "-") return "font-down";
     if (e.key === "0") return "font-reset";
@@ -14270,6 +14278,10 @@ class TermView {
     __publicField(this, "arriving", false);
     /** The first screen after opening is not news. */
     __publicField(this, "settled", false);
+    /** The search bar is open, and marks its match by selecting it. */
+    __publicField(this, "finding", false);
+    /** A mouse button is down in it: what is selected now, a person selects. */
+    __publicField(this, "pointing", false);
     __publicField(this, "prefs");
     __publicField(this, "hooks");
     this.id = id;
@@ -14298,8 +14310,13 @@ class TermView {
     this.term.onBinary((data) => this.type(data));
     this.term.attachCustomKeyEventHandler((e) => this.key(e));
     this.term.onSelectionChange(() => {
+      if (this.finding && !this.pointing) return;
       if (this.prefs.copyOnSelect && this.term.hasSelection()) void copyText(this.term.getSelection());
     });
+    this.el.addEventListener("mousedown", () => {
+      this.pointing = true;
+      document.addEventListener("mouseup", () => setTimeout(() => this.pointing = false), { capture: true, once: true });
+    }, true);
     this.el.addEventListener("paste", (e) => this.pasted(e), true);
     this.el.addEventListener("contextmenu", (e) => this.rightClick(e), true);
     this.el.addEventListener("focusin", () => {
@@ -14323,16 +14340,7 @@ class TermView {
     parser.registerCsiHandler({ prefix: "?", intermediates: "$", final: "p" }, yes);
     parser.registerDcsHandler({ intermediates: "$", final: "q" }, yes);
     for (const osc of [4, 10, 11, 12]) parser.registerOscHandler(osc, isQuestion);
-    parser.registerOscHandler(52, (data) => {
-      const text = data.slice(data.indexOf(";") + 1);
-      if (text !== "?" && document.hasFocus()) {
-        try {
-          void copyText(new TextDecoder().decode(Uint8Array.from(atob(text), (c) => c.charCodeAt(0))));
-        } catch {
-        }
-      }
-      return true;
-    });
+    parser.registerOscHandler(52, yes);
   }
   /* --------------------------------------------------------- on the page */
   mount(box) {
@@ -14445,6 +14453,14 @@ class TermView {
   bell() {
     this.flash.set(({ bell }) => ({ bell: bell + 1 }));
   }
+  /** A program over there (vim, tmux) copies to the clipboard here. */
+  copied(base64) {
+    if (!document.hasFocus()) return;
+    try {
+      void copyText(new TextDecoder().decode(Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))));
+    } catch {
+    }
+  }
   /* -------------------------------------------------------------- input */
   type(data) {
     const { ctrl, alt } = this.sticky.get();
@@ -14466,13 +14482,14 @@ class TermView {
     var _a2;
     if (e.isComposing) return true;
     const mod = isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
-    const copy = mod && !e.altKey && e.code === "KeyC" && (e.shiftKey || isMac || this.term.hasSelection()) || e.ctrlKey && !e.shiftKey && e.key === "Insert";
+    const letter = letterOf(e);
+    const copy = mod && !e.altKey && letter === "c" && (e.shiftKey || isMac || this.term.hasSelection()) || e.ctrlKey && !e.shiftKey && e.key === "Insert";
     if (copy) {
       if (e.type === "keydown") void this.copy();
       e.preventDefault();
       return false;
     }
-    if (mod && !e.altKey && e.code === "KeyV" || e.shiftKey && !e.ctrlKey && e.key === "Insert") return false;
+    if (mod && !e.altKey && letter === "v" || e.shiftKey && !e.ctrlKey && e.key === "Insert") return false;
     const command = commandFor(e, isMac);
     if (command === void 0) return true;
     if (e.type === "keydown") (_a2 = this.hooks) == null ? void 0 : _a2.command(command);
@@ -14532,6 +14549,7 @@ class TermView {
   /* --------------------------------------------------------------- find */
   find(text, opts) {
     if (!text) return this.endFind();
+    this.finding = true;
     const options = {
       caseSensitive: opts.matchCase,
       regex: opts.regex,
@@ -14551,6 +14569,7 @@ class TermView {
     }
   }
   endFind() {
+    this.finding = false;
     this.search.clearDecorations();
     this.found.set({ index: -1, count: 0 });
   }
@@ -15531,7 +15550,7 @@ function Launcher({ project, busy, waiting, problem, onStart }) {
   useEffect(() => {
     var _a2, _b2;
     (_b2 = (_a2 = list.current) == null ? void 0 : _a2.querySelector("button")) == null ? void 0 : _b2.focus({ preventScroll: true });
-  }, [host.shells]);
+  }, [host.shells.length > 0]);
   return /* @__PURE__ */ jsxs("div", { className: "dt-launch", children: [
     /* @__PURE__ */ jsxs("div", { className: "dt-mark", "aria-hidden": true, children: [
       /* @__PURE__ */ jsx("b", { children: "❯" }),

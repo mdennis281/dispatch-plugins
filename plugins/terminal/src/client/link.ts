@@ -22,6 +22,7 @@ export interface Viewer {
   output(data: string): void | Promise<void>;
   resized(cols: number, rows: number): void;
   bell(): void;
+  copied(base64: string): void;
 }
 
 export interface LinkState {
@@ -202,6 +203,8 @@ export class Link {
         }));
       case "bell":
         return this.viewers.get(frame.s)?.bell();
+      case "copy":
+        return this.viewers.get(frame.s)?.copied(frame.d);
       case "snap":
         if (!this.viewers.has(frame.s)) return;
         this.offsets.set(frame.s, frame.n);

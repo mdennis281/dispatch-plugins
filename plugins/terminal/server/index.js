@@ -139,6 +139,9 @@ class View {
     this.rang.set(s, now);
     this.send(shown ? { t: "bell", s } : { t: "act", s, bell: true });
   }
+  copy(s, base64) {
+    if (this.cursors.has(s) && !this.behind) this.send({ t: "copy", s, d: base64 });
+  }
   gone(s) {
     this.cursors.delete(s);
     this.told.delete(s);
@@ -228,6 +231,9 @@ class Hub {
   }
   bell(session) {
     this.each((v2) => v2.bell(session.info.id));
+  }
+  copy(session, base64) {
+    this.each((v2) => v2.copy(session.info.id, base64));
   }
   gone(session) {
     const { id } = session.info;
@@ -5649,7 +5655,13 @@ class Session {
       status: "running",
       createdAt: Date.now()
     };
-    this.screen = new Jr({ cols, rows, scrollback: opts.scrollback, allowProposedApi: true });
+    this.screen = new Jr({
+      cols,
+      rows,
+      scrollback: opts.scrollback,
+      allowProposedApi: true,
+      ...opts.windowsBuild ? { windowsPty: { backend: "conpty", buildNumber: opts.windowsBuild } } : {}
+    });
     this.screen.loadAddon(this.serializer);
     this.screen.loadAddon(new Ke$1());
     this.screen.unicode.activeVersion = "11";
@@ -5663,6 +5675,11 @@ class Session {
         return data === "?";
       });
     }
+    this.screen.parser.registerOscHandler(52, (data) => {
+      const base64 = data.slice(data.indexOf(";") + 1);
+      if (base64 !== "?") opts.events.copy(this, base64);
+      return true;
+    });
     this.screen.parser.registerOscHandler(7, (data) => this.setCwd(cwdFromUrl(data)));
     this.screen.parser.registerOscHandler(9, (data) => this.setCwd(/^9;"?([^"]+)"?$/.exec(data)?.[1]));
     this.start();
@@ -5753,7 +5770,7 @@ class Session {
         this.screen.write(
           "",
           () => resolve({
-            data: this.serializer.serialize() + unserialized(this.screen) + this.partial,
+            data: serialized(this.screen, this.serializer) + unserialized(this.screen) + this.partial,
             offset,
             cols: this.screen.cols,
             rows: this.screen.rows
@@ -5844,6 +5861,23 @@ function lastStart(data) {
   let i = data.length - 1;
   while (i >= 0 && !"\x1B".includes(data[i])) i--;
   return i;
+}
+function serialized(screen, serializer) {
+  const { normal, alt } = coreOf(screen).buffers;
+  const cut = [];
+  for (const { lines } of [normal, alt]) {
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines.get(i);
+      if (line.length <= screen.cols) continue;
+      cut.push([line, line.length]);
+      line.length = screen.cols;
+    }
+  }
+  try {
+    return serializer.serialize();
+  } finally {
+    for (const [line, length] of cut) line.length = length;
+  }
 }
 function unserialized(screen) {
   const { coreService, coreMouseService, buffer } = coreOf(screen);
@@ -6031,12 +6065,13 @@ function activateWith(ctx, load) {
     }
     return found.shells;
   };
+  const windowsBuild = process.platform === "win32" ? Number(release$1().split(".")[2]) || 0 : void 0;
   const host = async () => {
     const all = await shells();
     return {
       shells: all.map(({ id, label, kind }) => ({ id, label, kind })),
       defaultShell: pickShell(all, prefs().defaultShell)?.id ?? "",
-      ...process.platform === "win32" ? { windowsBuild: Number(release$1().split(".")[2]) || 0 } : {}
+      ...windowsBuild === void 0 ? {} : { windowsBuild }
     };
   };
   const hub = new Hub({ prefs, host, changed: () => ctx.emit({ sessions: true }) });
@@ -6088,6 +6123,7 @@ function activateWith(ctx, load) {
           cols,
           rows,
           scrollback: p2.scrollback,
+          windowsBuild,
           env: terminalEnv(process.env, ctx.version),
           pty,
           colors: () => hub.colors,

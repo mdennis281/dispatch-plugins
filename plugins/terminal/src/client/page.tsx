@@ -480,7 +480,8 @@ function Launcher({ project, busy, waiting, problem, onStart }: {
   const list = useRef<HTMLDivElement>(null);
   useEffect(() => {
     list.current?.querySelector("button")?.focus({ preventScroll: true });
-  }, [host.shells]);
+    // Once there are any. The list itself is a new one with every reconnect.
+  }, [host.shells.length > 0]);
   return (
     <div className="dt-launch">
       <div className="dt-mark" aria-hidden>

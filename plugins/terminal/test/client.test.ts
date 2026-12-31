@@ -8,7 +8,7 @@ import { restoreShell } from "../src/client/shell-cache.js";
 import { resetInTurn, resizeInTurn } from "../src/client/redraw.js";
 import { FIXED, schemeFor } from "../src/client/schemes.js";
 import { cleanTitle } from "../src/client/titles.js";
-import { commandFor } from "../src/client/keys.js";
+import { commandFor, letterOf } from "../src/client/keys.js";
 import { until } from "./helpers.js";
 
 describe("layout", () => {
@@ -102,6 +102,13 @@ it("takes few keys from the shell, and leaves the rest", () => {
   }
   expect(commandFor(key("KeyF", "m"), true)).toBe("find");
   expect(commandFor(key("KeyF", "c"), true)).toBeUndefined();
+  // Dvorak: F is on the key marked Y, and the one marked F types U. Russian: F types А.
+  expect(commandFor(key("KeyY", "cs", "F"), false)).toBe("find");
+  expect(commandFor(key("KeyF", "cs", "U"), false)).toBeUndefined();
+  expect(commandFor(key("KeyF", "cs", "А"), false)).toBe("find");
+  expect(commandFor(key("KeyV", "m", "k"), true)).toBe("clear");
+  expect([letterOf({ code: "KeyI", key: "c" }), letterOf({ code: "KeyV", key: "k" }), letterOf({ code: "KeyV", key: "." })]).toEqual(["c", "k", "."]);
+  expect([letterOf({ code: "KeyC", key: "с" }), letterOf({ code: "KeyV", key: "ה" }), letterOf({ code: "Enter", key: "Enter" })]).toEqual(["c", "v", undefined]);
 });
 
 it("resizes and resets a terminal in turn with its output", async () => {
@@ -221,6 +228,7 @@ describe("Link", () => {
       output: (d) => void seen.push(d),
       resized: (c, r) => void seen.push(`${c}x${r}`),
       bell: () => void seen.push("bell"),
+      copied: (d) => void seen.push(`copy:${d}`),
     };
     const hello = (...ids: string[]): Frame => ({
       t: "hello", view: "v1", sessions: ids.map(info), prefs: link.state.get().prefs, host: { shells: [], defaultShell: "" },

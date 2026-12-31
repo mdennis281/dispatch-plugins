@@ -4,12 +4,22 @@ export type Command =
   | "new" | "split-row" | "split-col" | "close" | "next-tab" | "prev-tab" | "next-pane" | "find"
   | "font-up" | "font-down" | "font-reset" | "clear" | { tab: number };
 
+/**
+ * The letter a key types, for the shortcuts that go by it: on Dvorak, C is where I is on QWERTY.
+ * Where a key types no Latin letter (Cyrillic, Greek) it is the one printed beside it.
+ */
+export function letterOf({ key, code }: Pick<KeyboardEvent, "key" | "code">): string | undefined {
+  if (/^[\p{ASCII}\p{Script=Latin}]$/u.test(key)) return key.toLowerCase();
+  return /^Key([A-Z])$/.exec(code)?.[1]!.toLowerCase();
+}
+
 /** What the keys mean here, before the shell gets them. Undefined: the shell's. */
 export function commandFor(e: Pick<KeyboardEvent, "key" | "code" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey">, mac: boolean): Command | undefined {
   const mod = mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
   if (mod && !e.altKey) {
-    if (e.code === "KeyF" && (mac || e.shiftKey)) return "find";
-    if (mac && e.code === "KeyK" && !e.shiftKey) return "clear";
+    const letter = letterOf(e);
+    if (letter === "f" && (mac || e.shiftKey)) return "find";
+    if (mac && letter === "k" && !e.shiftKey) return "clear";
     // Ctrl+Shift+- is a key of its own in Emacs (undo), so only the plain one is taken.
     if (e.key === "=" || e.key === "+") return "font-up";
     if (e.key === "-") return "font-down";

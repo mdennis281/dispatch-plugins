@@ -62,15 +62,19 @@ export function fakeModule(): PtyModule & { made: FakePty[]; last(): FakePty } {
   };
 }
 
-export function events(): SessionEvents & { gones: Session[]; bells: number } {
+export function events(): SessionEvents & { gones: Session[]; bells: number; copies: string[] } {
   return {
     gones: [],
     bells: 0,
+    copies: [],
     output() {},
     resized() {},
     info() {},
     bell() {
       this.bells++;
+    },
+    copy(_s, base64) {
+      this.copies.push(base64);
     },
     gone(s) {
       this.gones.push(s);

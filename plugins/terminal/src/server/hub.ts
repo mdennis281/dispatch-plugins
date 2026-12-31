@@ -141,6 +141,10 @@ class View {
     this.send(shown ? { t: "bell", s } : { t: "act", s, bell: true });
   }
 
+  copy(s: string, base64: string): void {
+    if (this.cursors.has(s) && !this.behind) this.send({ t: "copy", s, d: base64 });
+  }
+
   gone(s: string): void {
     this.cursors.delete(s);
     this.told.delete(s);
@@ -251,6 +255,10 @@ export class Hub implements SessionEvents {
 
   bell(session: Session): void {
     this.each((v) => v.bell(session.info.id));
+  }
+
+  copy(session: Session, base64: string): void {
+    this.each((v) => v.copy(session.info.id, base64));
   }
 
   gone(session: Session): void {

@@ -2,11 +2,11 @@ import { Terminal } from "@xterm/headless";
 import { describe, expect, it, vi } from "vitest";
 import { terminalEnv } from "../src/server/env.js";
 import { OutputLog } from "../src/server/log.js";
-import { cwdFromUrl, rgbReply, Session } from "../src/server/session.js";
+import { cwdFromUrl, rgbReply, Session, type SessionOptions } from "../src/server/session.js";
 import { findShells, parseWslList, pickShell, splitCommand, type Machine } from "../src/server/shells.js";
 import { events, fakeModule } from "./helpers.js";
 
-function open() {
+function open(more: Partial<SessionOptions> = {}) {
   const pty = fakeModule();
   const ev = events();
   const session = new Session({
@@ -21,6 +21,7 @@ function open() {
     pty,
     colors: () => ({ fg: "#ffffff", bg: "#0a0c0f", cursor: "#e5a33c" }),
     events: ev,
+    ...more,
   });
   return { session, pty, ev };
 }
@@ -157,6 +158,38 @@ describe("Session", () => {
     session.close();
     expect(pty.last().killed).toBe(true);
     expect(ev.gones).toEqual([session]);
+  });
+
+  it("hands on what a program copies, and does not let one read", async () => {
+    const { session, pty, ev } = open();
+    pty.last().print("\x1b]52;c;aGk=\x07\x1b]52;c;?\x07");
+    await session.snapshot();
+    expect(ev.copies).toEqual(["aGk="]);
+    expect(pty.last().typed).toEqual([]);
+  });
+
+  it("snapshots a screen made narrower as it shows, rewrapped only where ConPTY does that", async () => {
+    const shown = async (print: string, windowsBuild?: number) => {
+      const { session, pty } = open({ windowsBuild });
+      pty.last().print(print);
+      session.resize(20, 5);
+      const page = new Terminal({ cols: 20, rows: 5, allowProposedApi: true });
+      const { data } = await session.snapshot();
+      await new Promise<void>((r) => page.write(data, r));
+      session.resize(40, 5);
+      const wide = (await session.snapshot()).data;
+      return { rows: [0, 1, 2].map((y) => page.buffer.active.getLine(y)!.translateToString(true)), y: page.buffer.active.cursorY, wide };
+    };
+    const line = "x".repeat(33);
+    const cut = ["x".repeat(20), "$", ""];
+    const wrapped = ["x".repeat(20), "x".repeat(13), "$"];
+    expect(await shown(`${line}\r\n$`, 19045)).toMatchObject({ rows: cut, y: 1 });
+    expect(await shown(`${line}\r\n$`, 26200)).toMatchObject({ rows: wrapped, y: 2 });
+    expect(await shown(`${line}\r\n$`)).toMatchObject({ rows: wrapped, y: 2 });
+    // The alternate screen is never rewrapped. What is past the edge is there again on a wider one.
+    const alt = await shown(`\x1b[?1049h\x1b[H${line}\r\n$`);
+    expect(alt).toMatchObject({ rows: cut, y: 1 });
+    expect(alt.wide).toContain(line);
   });
 
   it("does not take the end of a PTY for a shell that could not start", () => {

@@ -43,6 +43,8 @@ export interface SessionEvents {
   resized(s: Session): void;
   info(s: Session): void;
   bell(s: Session): void;
+  /** A program put `base64` on the clipboard. */
+  copy(s: Session, base64: string): void;
   /** Over, with nothing left to show. */
   gone(s: Session): void;
 }
@@ -55,6 +57,8 @@ export interface SessionOptions {
   cols: number;
   rows: number;
   scrollback: number;
+  /** On Windows. ConPTY rewraps lines on a resize only from a certain build, and the screen has to do as it does. */
+  windowsBuild?: number;
   env: Record<string, string>;
   pty: PtyModule;
   colors(): Colors | undefined;
@@ -101,7 +105,13 @@ export class Session {
       status: "running",
       createdAt: Date.now(),
     };
-    this.screen = new Terminal({ cols, rows, scrollback: opts.scrollback, allowProposedApi: true });
+    this.screen = new Terminal({
+      cols,
+      rows,
+      scrollback: opts.scrollback,
+      allowProposedApi: true,
+      ...(opts.windowsBuild ? { windowsPty: { backend: "conpty", buildNumber: opts.windowsBuild } } : {}),
+    });
     // The addons are typed for the browser's Terminal; what they use, both have.
     this.screen.loadAddon(this.serializer as never);
     this.screen.loadAddon(new Unicode11Addon() as never);
@@ -116,6 +126,13 @@ export class Session {
         return data === "?";
       });
     }
+    // Here and not on the page, where output that is sent again would copy again, over what was copied since.
+    // Reading the clipboard back is refused.
+    this.screen.parser.registerOscHandler(52, (data) => {
+      const base64 = data.slice(data.indexOf(";") + 1);
+      if (base64 !== "?") opts.events.copy(this, base64);
+      return true;
+    });
     // Where the shell is, from the shells that say: OSC 7 (a file: URL), OSC 9;9 (a Windows path).
     this.screen.parser.registerOscHandler(7, (data) => this.setCwd(cwdFromUrl(data)));
     this.screen.parser.registerOscHandler(9, (data) => this.setCwd(/^9;"?([^"]+)"?$/.exec(data)?.[1]));
@@ -199,7 +216,7 @@ export class Session {
       // An empty write is called back in turn, once everything before it is on the screen.
       this.screen.write("", () =>
         resolve({
-          data: this.serializer.serialize() + unserialized(this.screen) + this.partial,
+          data: serialized(this.screen, this.serializer) + unserialized(this.screen) + this.partial,
           offset,
           cols: this.screen.cols,
           rows: this.screen.rows,
@@ -307,6 +324,7 @@ interface Core {
   coreService: { isCursorHidden: boolean; decPrivateModes: { cursorStyle?: "block" | "underline" | "bar"; cursorBlink?: boolean } };
   coreMouseService: { activeEncoding: string };
   buffer: { scrollTop: number; scrollBottom: number };
+  buffers: Record<"normal" | "alt", { lines: { length: number; get(i: number): { length: number } } }>;
   _inputHandler: { _parser: { currentState: number } };
 }
 const coreOf = (screen: Terminal) => (screen as unknown as { _core: Core })._core;
@@ -319,6 +337,28 @@ function lastStart(data: string): number {
   let i = data.length - 1;
   while (i >= 0 && !"\x1b\x90\x98\x9b\x9d\x9e\x9f".includes(data[i]!)) i--;
   return i;
+}
+
+/**
+ * Lines that a narrower screen does not rewrap (the alternate screen's, and all of them on an older
+ * Windows) keep what is past its edge. The serializer would write that too, and the page wrap it.
+ */
+function serialized(screen: Terminal, serializer: SerializeAddon): string {
+  const { normal, alt } = coreOf(screen).buffers;
+  const cut: Array<[line: { length: number }, length: number]> = [];
+  for (const { lines } of [normal, alt]) {
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines.get(i);
+      if (line.length <= screen.cols) continue;
+      cut.push([line, line.length]);
+      line.length = screen.cols;
+    }
+  }
+  try {
+    return serializer.serialize();
+  } finally {
+    for (const [line, length] of cut) line.length = length;
+  }
 }
 
 /** The state a program relies on that the serializer leaves out. To be written after what it made. */

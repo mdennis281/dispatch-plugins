@@ -95,12 +95,13 @@ export function activateWith(ctx: PluginContext, load: () => PtyModule): void {
     }
     return found.shells;
   };
+  const windowsBuild = process.platform === "win32" ? Number(release().split(".")[2]) || 0 : undefined;
   const host = async (): Promise<HostState> => {
     const all = await shells();
     return {
       shells: all.map(({ id, label, kind }) => ({ id, label, kind })),
       defaultShell: pickShell(all, prefs().defaultShell)?.id ?? "",
-      ...(process.platform === "win32" ? { windowsBuild: Number(release().split(".")[2]) || 0 } : {}),
+      ...(windowsBuild === undefined ? {} : { windowsBuild }),
     };
   };
 
@@ -163,6 +164,7 @@ export function activateWith(ctx: PluginContext, load: () => PtyModule): void {
           cols,
           rows,
           scrollback: p.scrollback,
+          windowsBuild,
           env: terminalEnv(process.env, ctx.version),
           pty,
           colors: () => hub.colors,
