@@ -1,0 +1,61 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "defaultShell": {
+      "type": "string",
+      "title": "Default shell",
+      "description": "The id of the shell a new terminal starts, e.g. pwsh, bash, zsh, cmd, git-bash, wsl:Ubuntu. Empty picks the best one found. The new-terminal menu sets this for you.",
+      "default": ""
+    },
+    "customShell": {
+      "type": "string",
+      "title": "Custom shell",
+      "description": "A command line to offer as a shell of its own, e.g. \"C:\\Program Files\\nu\\bin\\nu.exe\" --login",
+      "default": ""
+    },
+    "scheme": {
+      "type": "string",
+      "title": "Colours",
+      "description": "dispatch follows the app's theme.",
+      "enum": ["dispatch", "tokyo-night", "catppuccin", "dracula", "nord", "gruvbox", "solarized-light"],
+      "default": "dispatch"
+    },
+    "fontSize": { "type": "integer", "title": "Font size", "minimum": 8, "maximum": 32, "default": 13 },
+    "fontFamily": {
+      "type": "string",
+      "title": "Font",
+      "description": "A font installed on the device you are looking at. Empty uses the app's own monospace font.",
+      "default": ""
+    },
+    "cursorStyle": { "type": "string", "title": "Cursor", "enum": ["bar", "block", "underline"], "default": "bar" },
+    "cursorBlink": { "type": "boolean", "title": "Blink the cursor", "default": true },
+    "copyOnSelect": {
+      "type": "boolean",
+      "title": "Copy on select",
+      "description": "Selecting text copies it.",
+      "default": false
+    },
+    "rightClick": {
+      "type": "string",
+      "title": "Right click",
+      "description": "menu opens a menu. paste copies the selection when there is one, and pastes when there is none.",
+      "enum": ["menu", "paste"],
+      "default": "menu"
+    },
+    "confirmPaste": {
+      "type": "boolean",
+      "title": "Ask before pasting several lines",
+      "description": "Only where the shell would run each line as it arrives.",
+      "default": true
+    },
+    "scrollback": {
+      "type": "integer",
+      "title": "Scrollback",
+      "description": "Lines kept per terminal, by the server and by the page. Applies to terminals started after a change.",
+      "minimum": 100,
+      "maximum": 50000,
+      "default": 5000
+    }
+  }
+}

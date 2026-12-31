@@ -1,0 +1,194 @@
+import { describe, expect, it } from "vitest";
+import { terminalEnv } from "../src/server/env.js";
+import { OutputLog } from "../src/server/log.js";
+import { cwdFromUrl, rgbReply, Session } from "../src/server/session.js";
+import { findShells, parseWslList, pickShell, splitCommand, type Machine } from "../src/server/shells.js";
+import { events, fakeModule } from "./helpers.js";
+
+function open() {
+  const pty = fakeModule();
+  const ev = events();
+  const session = new Session({
+    id: "s1",
+    projectId: "p1",
+    shell: { id: "bash", label: "bash", kind: "bash", file: "bash", args: [] },
+    cwd: "/",
+    cols: 40,
+    rows: 5,
+    scrollback: 100,
+    env: { TERM: "xterm-256color" },
+    pty,
+    colors: () => ({ fg: "#ffffff", bg: "#0a0c0f", cursor: "#e5a33c" }),
+    events: ev,
+  });
+  return { session, pty, ev };
+}
+
+describe("OutputLog", () => {
+  it("gives what came after an offset, and says when it no longer has it", () => {
+    const log = new OutputLog(10);
+    log.push("hello ");
+    log.push("world");
+    expect(log.end).toBe(11);
+    expect(log.since(11)).toBe("");
+    expect(log.since(6)).toBe("world");
+    expect(log.since(8)).toBe("rld");
+    // The first chunk went to stay inside 10.
+    expect(log.since(0)).toBeUndefined();
+    expect(log.since(12)).toBeUndefined();
+    log.push("a chunk longer than the whole log");
+    expect(log.since(11)).toBe("a chunk longer than the whole log");
+  });
+});
+
+describe("Session", () => {
+  it("snapshots the screen as of an offset, modes and alternate screen included", async () => {
+    const { session, pty } = open();
+    pty.last().print("before\r\n\x1b[?1049h\x1b[?2004hin vim");
+    const taken = session.snapshot();
+    pty.last().print(" and later");
+    const snap = await taken;
+    expect(snap.data).toContain("in vim");
+    expect(snap.data).toContain("\x1b[?1049h");
+    expect(snap.data).toContain("\x1b[?2004h");
+    expect(snap.data).not.toContain("and later");
+    expect(session.log.since(snap.offset)).toBe(" and later");
+  });
+
+  it("answers a program's questions itself, once, and in the page's colours", async () => {
+    const { session, pty } = open();
+    pty.last().print("ab\x1b[6n\x1b[c\x1b]11;?\x07");
+    await session.snapshot();
+    expect(pty.last().typed).toEqual(["\x1b[1;3R", expect.stringMatching(/^\x1b\[\?[\d;]+c$/), "\x1b]11;rgb:0a0a/0c0c/0f0f\x1b\\"]);
+  });
+
+  it("takes each input once, however often it is sent", () => {
+    const { session, pty } = open();
+    session.input("l", "page-a", 1);
+    session.input("l", "page-a", 1);
+    session.input("s", "page-a", 2);
+    session.input("x", "page-b", 1);
+    expect(pty.last().typed).toEqual(["l", "s", "x"]);
+  });
+
+  it("makes a shell that prints faster than it can be read wait", async () => {
+    const { session, pty } = open();
+    pty.last().print("y\r\n".repeat(500_000));
+    expect(pty.last().paused).toBe(true);
+    await session.snapshot();
+    expect(pty.last().paused).toBe(false);
+  });
+
+  it("resizes in turn with the output", async () => {
+    const { session, pty } = open();
+    const before = session.snapshot();
+    session.resize(80, 24);
+    session.resize(80, 24);
+    expect(await before).toMatchObject({ cols: 40, rows: 5 });
+    expect(await session.snapshot()).toMatchObject({ cols: 80, rows: 24 });
+    expect(pty.last().sizes).toEqual([[80, 24]]);
+  });
+
+  it("stays, with its code, when the shell fails or ends at once; and can be started again", () => {
+    const { session, pty, ev } = open();
+    pty.last().exit(0);
+    expect(session.info).toMatchObject({ status: "exited", exitCode: 0 });
+    expect(ev.gones).toEqual([]);
+    session.restart();
+    expect(session.info.status).toBe("running");
+    expect(session.info).not.toHaveProperty("exitCode");
+    expect(pty.made).toHaveLength(2);
+    // The first shell's last words must not close the second.
+    pty.made[0]!.exit(1);
+    expect(session.info.status).toBe("running");
+    session.close();
+    session.close();
+    expect(pty.last().killed).toBe(true);
+    expect(ev.gones).toEqual([session]);
+  });
+
+  it("follows the title and the directory", async () => {
+    const { session, pty } = open();
+    pty.last().print("\x1b]0;vim notes.md\x07\x1b]7;file://box/srv/my%20app\x07\x07");
+    await session.snapshot();
+    expect(session.info.title).toBe("vim notes.md");
+    expect(session.info.cwd).toBe(process.platform === "win32" ? "/srv/my app" : "/srv/my app");
+  });
+});
+
+it("reads a directory out of a file: URL", () => {
+  expect(cwdFromUrl("file://host/home/me/a%20b", "linux")).toBe("/home/me/a b");
+  expect(cwdFromUrl("file:///C:/Users/me", "win32")).toBe("C:/Users/me");
+  expect(cwdFromUrl("file://host/c/Users/me", "win32")).toBe("C:/Users/me");
+  expect(cwdFromUrl("https://example.com/", "linux")).toBeUndefined();
+  expect(cwdFromUrl("not a url", "linux")).toBeUndefined();
+  expect(rgbReply("#102030")).toBe("rgb:1010/2020/3030");
+  expect(rgbReply("red")).toBeUndefined();
+});
+
+it("starts a terminal without the server's own variables", () => {
+  const env = terminalEnv(
+    { PATH: "/bin", DISPATCH_DATA_DIR: "/d", CM_PORT: "1", CLAUDECODE: "1", NODE_OPTIONS: "--x", npm_config_x: "1", TMUX: "1", HOME: "/h" },
+    "1.2.3",
+    "linux",
+  );
+  expect(env).toEqual({
+    PATH: "/bin",
+    HOME: "/h",
+    TERM: "xterm-256color",
+    COLORTERM: "truecolor",
+    TERM_PROGRAM: "Dispatch",
+    TERM_PROGRAM_VERSION: "1.2.3",
+    LANG: "C.UTF-8",
+  });
+});
+
+describe("shells", () => {
+  const machine = (over: Partial<Machine>): Machine => ({
+    platform: "linux",
+    env: {},
+    exists: () => true,
+    wsl: async () => [],
+    etcShells: () => "",
+    ...over,
+  });
+
+  it("puts a person's own shell first, and leaves out what is not one to sit in", async () => {
+    const shells = await findShells(
+      machine({
+        env: { SHELL: "/usr/bin/fish" },
+        etcShells: () => "# comment\n/bin/sh\n/bin/bash\n/usr/bin/bash\n/usr/bin/tmux\n/usr/bin/fish\n",
+        exists: (p) => p !== "/bin/zsh",
+      }),
+      "",
+    );
+    expect(shells.map((s) => s.file)).toEqual(["/usr/bin/fish", "/bin/bash"]);
+    expect(shells[0]!.args).toEqual([]);
+  });
+
+  it("makes a login shell on a Mac, for its PATH", async () => {
+    const [zsh] = await findShells(machine({ platform: "darwin", env: { SHELL: "/bin/zsh" } }), "");
+    expect(zsh).toMatchObject({ id: "zsh", args: ["-l"] });
+  });
+
+  it("lists Windows shells, each WSL distribution, and a custom one", async () => {
+    const shells = await findShells(
+      machine({
+        platform: "win32",
+        env: { ProgramFiles: "C:\\PF", SystemRoot: "C:\\W", ComSpec: "C:\\W\\cmd.exe" },
+        wsl: async () => ["Ubuntu"],
+      }),
+      '"C:\\Program Files\\nu\\nu.exe" --login',
+    );
+    expect(shells.map((s) => s.id)).toEqual(["pwsh", "powershell", "git-bash", "cmd", "wsl:Ubuntu", "custom"]);
+    expect(shells.at(-1)).toMatchObject({ label: "nu", file: "C:\\Program Files\\nu\\nu.exe", args: ["--login"] });
+    expect(pickShell(shells, "gone", "cmd")?.id).toBe("cmd");
+    expect(pickShell(shells, "gone")?.id).toBe("pwsh");
+  });
+
+  it("reads wsl.exe in either encoding", () => {
+    expect(parseWslList(Buffer.from("Ubuntu\r\ndocker-desktop\r\nDebian\r\n", "utf16le"))).toEqual(["Ubuntu", "Debian"]);
+    expect(parseWslList(Buffer.from("Ubuntu\n"))).toEqual(["Ubuntu"]);
+    expect(splitCommand('  a "b c"  d')).toEqual(["a", "b c", "d"]);
+  });
+});

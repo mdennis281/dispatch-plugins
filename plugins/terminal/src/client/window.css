@@ -1,0 +1,45 @@
+/* Dispatch's dark palette, until the app hands over the one in use (client/env.ts). */
+:root {
+  --p-app: #0b0d10; --p-surface: #0e1114; --p-panel: #111418; --p-elevated: #171b21; --p-overlay: #1b2027; --p-inset: #0a0c0f;
+  --p-line: #ffffff12; --p-line-strong: #ffffff1c; --p-line-soft: #ffffff0b;
+  --p-text-primary: #e6e8eb; --p-text-secondary: #9aa1a9; --p-text-muted: #8d95a2; --p-text-faint: #7c889a;
+  --p-accent: #e5a33c; --p-accent-hi: #f5bb63; --p-accent-ghost: #e5a33c1f; --p-accent-line: #e5a33c57; --p-accent-fg: #1a1205;
+  --p-danger: #ec5f6a; --p-warn: #ea7b3c; --p-hover: #ffffff09; --p-active: #ffffff12; --p-selected: #ffffff17;
+  --p-cat-1: #7aa2f7; --p-cat-2: #9ece6a; --p-cat-3: #e0af68; --p-cat-5: #bb9af7; --p-cat-6: #7dcfff; --p-cat-7: #ff9e64;
+}
+*, ::before, ::after { box-sizing: border-box; margin: 0; }
+html, body, #root { height: 100%; overflow: hidden; background: var(--p-surface); font-family: Inter, "Segoe UI", system-ui, sans-serif; }
+.dw { display: flex; flex-direction: column; height: 100%; }
+/* An installed app draws its window buttons over the page; the env() values say where they are not. */
+.dw-bar {
+  display: flex; align-items: center; gap: 8px; flex: none; height: max(36px, env(titlebar-area-height, 0px)); -webkit-app-region: drag; app-region: drag;
+  padding-left: calc(env(titlebar-area-x, 0px) + 12px); padding-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 8px);
+}
+.dw-bar button { -webkit-app-region: no-drag; app-region: no-drag; }
+.dw-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--p-text-primary); }
+.dw-main { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); padding: 0 6px 6px; }
+.dw-note { place-self: center; text-align: center; color: var(--p-text-muted); font-size: 13px; }
+.dw-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 28px; padding: 0 11px; font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap;
+  color: var(--p-text-secondary); background: var(--p-elevated); border: 1px solid var(--p-line-strong); border-radius: 7px; transition: background .12s, color .12s;
+}
+.dw-btn:hover { background: var(--p-active); color: var(--p-text-primary); }
+.dw-btn:focus-visible { outline: 2px solid var(--p-accent-line); }
+.dw-btn:disabled { opacity: .4; pointer-events: none; }
+.dw-btn svg { width: 14px; height: 14px; }
+.dw-btn[data-v="primary"] { background: var(--p-accent); border-color: transparent; color: var(--p-accent-fg); }
+.dw-btn[data-v="ghost"] { background: transparent; border-color: transparent; }
+.dw-btn[data-v="ghost"]:hover { background: var(--p-active); }
+.dw-btn[data-icon] { width: 26px; height: 26px; padding: 0; background: transparent; border-color: transparent; }
+.dw-btn[data-icon]:hover { background: var(--p-active); }
+.dw-btn[aria-pressed="true"][data-icon] { background: var(--p-accent-ghost); color: var(--p-accent-hi); }
+.dw-item { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 8px; font: inherit; font-size: 12px; text-align: left; color: var(--p-text-secondary); background: transparent; border: 0; border-radius: 6px; }
+.dw-item:hover { background: var(--p-active); color: var(--p-text-primary); }
+.dw-item:disabled { opacity: .4; pointer-events: none; }
+.dw-item > span { flex: 1; }
+.dw-item > small { color: var(--p-text-faint); }
+.dw-scrim { position: fixed; inset: 0; z-index: 900; display: grid; place-items: center; padding: 16px; background: #0009; }
+.dw-dialog { width: min(480px, 100%); padding: 16px; display: grid; gap: 12px; border-radius: 13px; background: var(--p-panel); border: 1px solid var(--p-line-strong); color: var(--p-text-secondary); font-size: 13px; box-shadow: 0 30px 80px -20px #000c; }
+.dw-dialog h2 { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--p-text-primary); }
+.dw-dialog footer { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.dw-toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 1100; padding: 8px 14px; border-radius: 9px; background: var(--p-overlay); border: 1px solid var(--p-line-strong); color: var(--p-text-primary); font-size: 12px; }

@@ -1,0 +1,118 @@
+{
+  "win32-x64": {
+    "package": "@lydell/node-pty-win32-x64@1.2.0-beta.19",
+    "integrity": "sha512-Uwmuo/roPYPa5iSxuW4nQZlSgGYjF+td6oOOgtQvv29VU3BLyT7FiBfflirNbEVAoasy+kdpNkoe4rUbnbPX7Q==",
+    "files": {
+      "LICENSE": "a3d60eaf32d2fb09c9d82ef39f14bd6e2c0f3ca7de30daa827486c0d6f8b6e9f",
+      "README.md": "0f4b423b7e21f64625c83bc8974eff996678b7187f5de8b3cf96ab9c89386c14",
+      "lib/conpty_console_list_agent.js": "6fc8e611a9f547e03c24ffd25a18ea82010fbadbf3921e6324c69bc0356d900d",
+      "lib/eventEmitter2.js": "f1c14613aa90c10def4ca7238329270871997eb26f919f7074dc25533e3e75dd",
+      "lib/index.js": "17e79806518ab350cd7d729dcc94154c5d770ea03e38e53684c5a8618065f99c",
+      "lib/interfaces.js": "56e4173f09aad26173f9d4c79800fda0b808c34424f987ef8d671cc931119a0a",
+      "lib/shared/conout.js": "1573129ede3b54a32a4dc3be122566eae0b1979b4513d31329bbd115a4a0e85f",
+      "lib/terminal.js": "771f5388103c3eb7bc698b589f41c08f06044d96de609eec45c9a79e4ee4fc00",
+      "lib/types.js": "408bf8287717b6322cc380ea66caf1b5e366dcf697707ae2f3cc454e08f3b151",
+      "lib/utils.js": "807bc62c8b702377d591136862309718ba48fb2b9eca54f4b25fbe43838c8fc6",
+      "lib/windowsConoutConnection.js": "c87159520fc74cb0745f273260cc701cdb9e4c01ab0bae12cb4bd8d7f6e2f7c9",
+      "lib/windowsPtyAgent.js": "b7a03bcfa8d2f6cc766ece18757154e0356f6cc558be29f6f8a86f62ba872e38",
+      "lib/windowsTerminal.js": "a805ed3bad53077b9e4572fd9ae23c4ef27b3029675e02e9b45bb3480950b3e5",
+      "lib/worker/conoutSocketWorker.js": "241ff80c89ab6aaf01a7f98b9ae5d865cd3f76850b1eb5ba8a0aa30fbbe5ab2d",
+      "package.json": "74cf1b83108177b41dc580aec36ee7c044f75b98e60e103476c697251cd2488a",
+      "prebuilds/win32-x64/conpty.node": "b1b023ece9192952fbd4e4b7138ed28fc7f48dddd669723653f904a60ba59f9f",
+      "prebuilds/win32-x64/conpty_console_list.node": "1af922b964b022f95e6b004f7e69decce932c957db3c9704dfd9eb8922f99565"
+    }
+  },
+  "win32-arm64": {
+    "package": "@lydell/node-pty-win32-arm64@1.2.0-beta.19",
+    "integrity": "sha512-waEKwusRNjDhNaC4nEYcAjnCpcV/Z8rsXt1XHpLRUnMd5qdzhjiQTvFrBqy5oEpGjYFpILznfh0ktqQmNxf8xQ==",
+    "files": {
+      "LICENSE": "a3d60eaf32d2fb09c9d82ef39f14bd6e2c0f3ca7de30daa827486c0d6f8b6e9f",
+      "README.md": "6d15cb3287aa051b7fa57f672b8b3c42a90508f1684455d78cfd69dd13cfc9f5",
+      "lib/conpty_console_list_agent.js": "6fc8e611a9f547e03c24ffd25a18ea82010fbadbf3921e6324c69bc0356d900d",
+      "lib/eventEmitter2.js": "f1c14613aa90c10def4ca7238329270871997eb26f919f7074dc25533e3e75dd",
+      "lib/index.js": "17e79806518ab350cd7d729dcc94154c5d770ea03e38e53684c5a8618065f99c",
+      "lib/interfaces.js": "56e4173f09aad26173f9d4c79800fda0b808c34424f987ef8d671cc931119a0a",
+      "lib/shared/conout.js": "1573129ede3b54a32a4dc3be122566eae0b1979b4513d31329bbd115a4a0e85f",
+      "lib/terminal.js": "771f5388103c3eb7bc698b589f41c08f06044d96de609eec45c9a79e4ee4fc00",
+      "lib/types.js": "408bf8287717b6322cc380ea66caf1b5e366dcf697707ae2f3cc454e08f3b151",
+      "lib/utils.js": "807bc62c8b702377d591136862309718ba48fb2b9eca54f4b25fbe43838c8fc6",
+      "lib/windowsConoutConnection.js": "c87159520fc74cb0745f273260cc701cdb9e4c01ab0bae12cb4bd8d7f6e2f7c9",
+      "lib/windowsPtyAgent.js": "b7a03bcfa8d2f6cc766ece18757154e0356f6cc558be29f6f8a86f62ba872e38",
+      "lib/windowsTerminal.js": "a805ed3bad53077b9e4572fd9ae23c4ef27b3029675e02e9b45bb3480950b3e5",
+      "lib/worker/conoutSocketWorker.js": "241ff80c89ab6aaf01a7f98b9ae5d865cd3f76850b1eb5ba8a0aa30fbbe5ab2d",
+      "package.json": "d3b205aa3e087d986005bf9ca59cd1632d5f3db3f75f1704d98700bab502be6a",
+      "prebuilds/win32-arm64/conpty.node": "035d196474c19a64df6f6c253a6dc9e1b8dfe16363298e32ded708c62c8fc9ff",
+      "prebuilds/win32-arm64/conpty_console_list.node": "fa3c4bfecd09698ac116040826c9253e0da7b0f6ccc5c6a6c0098bedfc813e11"
+    }
+  },
+  "darwin-x64": {
+    "package": "@lydell/node-pty-darwin-x64@1.2.0-beta.19",
+    "integrity": "sha512-8ZLQfpZrLHWjER80OJRV4WYgoO5q/uCGnO7X8q2flcx3bGJ+3U30MjVsTwLB7xltlQ9J/q5m7qah0vDvvONOtg==",
+    "files": {
+      "LICENSE": "a3d60eaf32d2fb09c9d82ef39f14bd6e2c0f3ca7de30daa827486c0d6f8b6e9f",
+      "README.md": "e236fc4ff34305f43dc8358aa246c858836683e467c8efd14281bf4603a6a52b",
+      "lib/eventEmitter2.js": "f1c14613aa90c10def4ca7238329270871997eb26f919f7074dc25533e3e75dd",
+      "lib/index.js": "17e79806518ab350cd7d729dcc94154c5d770ea03e38e53684c5a8618065f99c",
+      "lib/interfaces.js": "56e4173f09aad26173f9d4c79800fda0b808c34424f987ef8d671cc931119a0a",
+      "lib/terminal.js": "771f5388103c3eb7bc698b589f41c08f06044d96de609eec45c9a79e4ee4fc00",
+      "lib/types.js": "408bf8287717b6322cc380ea66caf1b5e366dcf697707ae2f3cc454e08f3b151",
+      "lib/unixTerminal.js": "40a38f89259c42450a519682b2267493345adf32d78b0160dfc8f75e6ece2d3c",
+      "lib/utils.js": "807bc62c8b702377d591136862309718ba48fb2b9eca54f4b25fbe43838c8fc6",
+      "package.json": "b0bb876a4fdfc571544d8e7dd6edf3450bff44738abb202dd9240fc8c3991860",
+      "prebuilds/darwin-x64/pty.node": "488751fbf1866622a731ce11983d2d5b4ada2cdc840a270e41513d85eee8ce33",
+      "prebuilds/darwin-x64/spawn-helper": "53f41c374a81b4aa86c7e24ca4f387603df2b275289b0b17f07846854554dbdb"
+    }
+  },
+  "darwin-arm64": {
+    "package": "@lydell/node-pty-darwin-arm64@1.2.0-beta.19",
+    "integrity": "sha512-EZd2PIxyYyweMQvku/Q0FR2HJ704MSET/fmIjmNmlSJL79Fpw9ZuL1HZfTK+EKKxj4hHuPp1XrESRUZz5aO5aw==",
+    "files": {
+      "LICENSE": "a3d60eaf32d2fb09c9d82ef39f14bd6e2c0f3ca7de30daa827486c0d6f8b6e9f",
+      "README.md": "1c63fdded8b2b8b1b93e4f5581fbfdebc79ebad1d46afe8cfb14ddf3852efcb7",
+      "lib/eventEmitter2.js": "f1c14613aa90c10def4ca7238329270871997eb26f919f7074dc25533e3e75dd",
+      "lib/index.js": "17e79806518ab350cd7d729dcc94154c5d770ea03e38e53684c5a8618065f99c",
+      "lib/interfaces.js": "56e4173f09aad26173f9d4c79800fda0b808c34424f987ef8d671cc931119a0a",
+      "lib/terminal.js": "771f5388103c3eb7bc698b589f41c08f06044d96de609eec45c9a79e4ee4fc00",
+      "lib/types.js": "408bf8287717b6322cc380ea66caf1b5e366dcf697707ae2f3cc454e08f3b151",
+      "lib/unixTerminal.js": "40a38f89259c42450a519682b2267493345adf32d78b0160dfc8f75e6ece2d3c",
+      "lib/utils.js": "807bc62c8b702377d591136862309718ba48fb2b9eca54f4b25fbe43838c8fc6",
+      "package.json": "6fd3883cea89b8ecf1a527ec8cfdc0e86203b5e312de432890b3058a4c475a87",
+      "prebuilds/darwin-arm64/pty.node": "154126fa3e72ab0d6ae485979fc0b4a257fecdc77c673a46b7be972b2eca9d43",
+      "prebuilds/darwin-arm64/spawn-helper": "4e419a4b22cafb02773d564b1a5247208ca4de7fe2bef2baf1815ad65146937e"
+    }
+  },
+  "linux-x64": {
+    "package": "@lydell/node-pty-linux-x64@1.2.0-beta.19",
+    "integrity": "sha512-b7S42RQA6Sh4TMu4gS7xqKngi0UyjV+MIyPKDOCEKGe7eaC7yeP+6pDM2mhg9pS7tp6KOkcl3849cQjZbR+60A==",
+    "files": {
+      "LICENSE": "a3d60eaf32d2fb09c9d82ef39f14bd6e2c0f3ca7de30daa827486c0d6f8b6e9f",
+      "README.md": "c4eafcdc03fb014baa75c1ecbc053347be1b1ee5659e1249035fcc17b56f7201",
+      "lib/eventEmitter2.js": "f1c14613aa90c10def4ca7238329270871997eb26f919f7074dc25533e3e75dd",
+      "lib/index.js": "17e79806518ab350cd7d729dcc94154c5d770ea03e38e53684c5a8618065f99c",
+      "lib/interfaces.js": "56e4173f09aad26173f9d4c79800fda0b808c34424f987ef8d671cc931119a0a",
+      "lib/terminal.js": "771f5388103c3eb7bc698b589f41c08f06044d96de609eec45c9a79e4ee4fc00",
+      "lib/types.js": "408bf8287717b6322cc380ea66caf1b5e366dcf697707ae2f3cc454e08f3b151",
+      "lib/unixTerminal.js": "40a38f89259c42450a519682b2267493345adf32d78b0160dfc8f75e6ece2d3c",
+      "lib/utils.js": "807bc62c8b702377d591136862309718ba48fb2b9eca54f4b25fbe43838c8fc6",
+      "package.json": "6e9f0095d32398802fede4d215208402ac54f89f394116ecc48244b5acf1a955",
+      "prebuilds/linux-x64/pty.node": "ab8de5ac0377b2695852c17189389aec041b1f3cb5ad5d7c6ad0dd3ae1c4df8d"
+    }
+  },
+  "linux-arm64": {
+    "package": "@lydell/node-pty-linux-arm64@1.2.0-beta.19",
+    "integrity": "sha512-tT0r1Po/VgbZk2wHyBX5dTJZ+LNa6lkCKBPUYVU9FTU0o7JVL6RCxkAqA6EW+m7w9gTwrZWkwSCjWxPnb9NGkw==",
+    "files": {
+      "LICENSE": "a3d60eaf32d2fb09c9d82ef39f14bd6e2c0f3ca7de30daa827486c0d6f8b6e9f",
+      "README.md": "53f816106182aec95ce7ef3e0a084c5c53700a64a13a9e91290f51b3a9bfd9c3",
+      "lib/eventEmitter2.js": "f1c14613aa90c10def4ca7238329270871997eb26f919f7074dc25533e3e75dd",
+      "lib/index.js": "17e79806518ab350cd7d729dcc94154c5d770ea03e38e53684c5a8618065f99c",
+      "lib/interfaces.js": "56e4173f09aad26173f9d4c79800fda0b808c34424f987ef8d671cc931119a0a",
+      "lib/terminal.js": "771f5388103c3eb7bc698b589f41c08f06044d96de609eec45c9a79e4ee4fc00",
+      "lib/types.js": "408bf8287717b6322cc380ea66caf1b5e366dcf697707ae2f3cc454e08f3b151",
+      "lib/unixTerminal.js": "40a38f89259c42450a519682b2267493345adf32d78b0160dfc8f75e6ece2d3c",
+      "lib/utils.js": "807bc62c8b702377d591136862309718ba48fb2b9eca54f4b25fbe43838c8fc6",
+      "package.json": "c0dd2ce95882ba24d0fe7a173de67ff4dc7e31ec71724ab179adbb88b5dccc66",
+      "prebuilds/linux-arm64/pty.node": "19e94a4605aa6f02be788434400621fad0ff1b018f449920fbe363b12230f313"
+    }
+  }
+}

@@ -9,6 +9,10 @@
 * text=auto eol=lf
 
 *.png binary
+*.node binary
+spawn-helper binary
 
 # Built output: collapsed in GitHub's diffs, left out of language stats.
 plugins/*/server/index.js linguist-generated=true
+plugins/*/client/*.js linguist-generated=true
+plugins/terminal/native/** linguist-vendored=true

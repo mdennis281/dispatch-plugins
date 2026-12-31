@@ -1,0 +1,209 @@
+import { describe, expect, it, vi } from "vitest";
+import type { Frame, SessionInfo } from "../src/protocol.js";
+import * as L from "../src/client/layout.js";
+import { cut, Link, type Viewer } from "../src/client/link.js";
+import { FIXED, schemeFor } from "../src/client/schemes.js";
+import { cleanTitle } from "../src/client/titles.js";
+import { commandFor } from "../src/client/keys.js";
+import { until } from "./helpers.js";
+
+describe("layout", () => {
+  const three = ["a", "b", "c"].reduce((l, s) => L.add(l, s), L.EMPTY);
+
+  it("adds, splits and removes, moving the focus to the neighbour", () => {
+    expect(three.tabs.map((t) => t.id)).toEqual(["a", "b", "c"]);
+    expect(three.active).toBe("c");
+    let l = L.split(three, "b", "d", "row");
+    l = L.split(l, "d", "e", "col");
+    expect(L.leaves(L.tabOf(l, "b")!.root)).toEqual(["b", "d", "e"]);
+    expect(L.activeTab(l)).toMatchObject({ id: "b", active: "e" });
+    l = L.remove(l, "e");
+    expect(L.activeTab(l)!.active).toBe("d");
+    l = L.remove(L.remove(l, "d"), "b");
+    expect(l.tabs.map((t) => t.id)).toEqual(["a", "c"]);
+    expect(l.active).toBe("c");
+    expect(L.remove(L.remove(l, "a"), "c")).toEqual({ tabs: [], active: "" });
+  });
+
+  it("moves a session that has a tab into a split, rather than showing it twice", () => {
+    const l = L.split(three, "a", "c", "row");
+    expect(l.tabs.map((t) => L.leaves(t.root))).toEqual([["a", "c"], ["b"]]);
+    expect(L.split(three, "a", "a", "row").tabs).toHaveLength(3);
+  });
+
+  it("never gives two tabs one id", () => {
+    let l = L.split(L.add(L.EMPTY, "a"), "a", "b", "row");
+    l = L.add(L.remove(l, "a"), "a");
+    expect(new Set(l.tabs.map((t) => t.id)).size).toBe(2);
+  });
+
+  it("follows what is really running", () => {
+    const l = L.reconcile(L.split(three, "a", "x", "col"), ["x", "c", "new"]);
+    expect(l.tabs.map((t) => L.leaves(t.root))).toEqual([["x"], ["c"], ["new"]]);
+    expect(L.reconcile(l, [])).toEqual({ tabs: [], active: "" });
+    expect(L.reconcile(L.EMPTY, ["z"]).active).toBe("z");
+  });
+
+  it("steps, moves and sizes", () => {
+    expect(L.stepTab(three, 1).active).toBe("a");
+    expect(L.moveTab(three, "c", 0).tabs.map((t) => t.id)).toEqual(["c", "a", "b"]);
+    const l = L.split(L.split(three, "a", "x", "row"), "x", "y", "col");
+    expect(L.stepPane(l, 1).tabs[0]!.active).toBe("a");
+    expect(L.setRatio(l, "a", "b", 0.99).tabs[0]!.root).toMatchObject({ ratio: 0.5, b: { ratio: 0.9 } });
+  });
+
+  it("reads back what it stored, and nothing else", () => {
+    const l = L.split(three, "a", "x", "row");
+    expect(L.parse(JSON.stringify(l))).toEqual(l);
+    for (const bad of [null, "", "{}", '{"tabs":[{"id":"a","root":{"dir":"up"}}],"active":""}']) expect(L.parse(bad)).toEqual(L.EMPTY);
+  });
+});
+
+it("names a terminal by what runs in it", () => {
+  expect(cleanTitle("C:\\Program Files\\PowerShell\\7\\pwsh.exe")).toBe("");
+  expect(cleanTitle("MINGW64:/c/Users/me/my app")).toBe("my app");
+  expect(cleanTitle("~/code/dispatch")).toBe("dispatch");
+  expect(cleanTitle("~")).toBe("~");
+  expect(cleanTitle("me@box: ~/code")).toBe("me@box: ~/code");
+  expect(cleanTitle("vim: notes")).toBe("vim: notes");
+});
+
+it("takes the app's colours, light or dark", () => {
+  const read = (inset: string) => (name: string) => ({ inset, "text-primary": "#111111", accent: "#222222" })[name] ?? "";
+  expect(schemeFor("dispatch", read("#eaeef3")).red).not.toBe(schemeFor("dispatch", read("#0a0c0f")).red);
+  expect(schemeFor("nord", read(""))).toBe(FIXED.nord!.scheme);
+});
+
+it("cuts a paste without splitting a character", () => {
+  expect(cut("ab😀", 3)).toBe("ab");
+  expect(cut("ab😀", 4)).toBe("ab😀");
+});
+
+it("takes few keys from the shell, and leaves the rest", () => {
+  const key = (code: string, mods: string, k = "") => ({
+    code, key: k, ctrlKey: mods.includes("c"), shiftKey: mods.includes("s"), altKey: mods.includes("a"), metaKey: mods.includes("m"),
+  });
+  expect(commandFor(key("KeyF", "cs"), false)).toBe("find");
+  expect(commandFor(key("KeyD", "as"), false)).toBe("split-row");
+  expect(commandFor(key("Digit3", "as"), false)).toEqual({ tab: 2 });
+  expect(commandFor(key("Minus", "c", "-"), false)).toBe("font-down");
+  // The shell's: readline's search, kill and undo, and Alt+D.
+  for (const k of [key("KeyR", "c"), key("KeyF", "c"), key("KeyK", "c"), key("Minus", "cs", "_"), key("KeyD", "a"), key("KeyC", "c")]) {
+    expect(commandFor(k, false)).toBeUndefined();
+  }
+  expect(commandFor(key("KeyF", "m"), true)).toBe("find");
+  expect(commandFor(key("KeyF", "c"), true)).toBeUndefined();
+});
+
+describe("Link", () => {
+  const info = (id: string): SessionInfo => ({
+    id, projectId: "p", shell: "bash", shellLabel: "bash", shellKind: "bash", title: "", cwd: "/", cols: 80, rows: 24, status: "running", createdAt: 1,
+  });
+
+  /** A server of one's own: each stream is handed to the test, and every request is noted. */
+  function rig() {
+    const streams: Array<{ body: { attach: unknown }; send(f: Frame): void; end(): void }> = [];
+    const calls: Array<[string, Record<string, unknown>]> = [];
+    let answer: (path: string) => Response = () => Response.json({ ok: true });
+    const problems: string[] = [];
+    const link = new Link(
+      {
+        fetch: async (path, init) => {
+          const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+          if (path !== "stream") {
+            calls.push([path, body]);
+            return answer(path);
+          }
+          let out!: ReadableStreamDefaultController<Uint8Array>;
+          const stream = new ReadableStream<Uint8Array>({ start: (c) => void (out = c) });
+          init?.signal?.addEventListener("abort", () => {
+            try {
+              out.error(new Error("aborted"));
+            } catch {
+              /* over already */
+            }
+          });
+          streams.push({
+            body: body as { attach: unknown },
+            send: (f) => out.enqueue(new TextEncoder().encode(`${JSON.stringify(f)}\n`)),
+            end: () => out.close(),
+          });
+          return new Response(stream);
+        },
+      },
+      (m) => problems.push(m),
+    );
+    const seen: string[] = [];
+    const viewer: Viewer = {
+      snapshot: (d) => void seen.push(`snap:${d}`),
+      output: (d) => void seen.push(d),
+      resized: (c, r) => void seen.push(`${c}x${r}`),
+      bell: () => void seen.push("bell"),
+    };
+    const hello = (...ids: string[]): Frame => ({
+      t: "hello", view: "v1", sessions: ids.map(info), prefs: link.state.get().prefs, host: { shells: [], defaultShell: "" },
+    });
+    return { link, streams, calls, problems, viewer, seen, hello, answer: (fn: typeof answer) => (answer = fn) };
+  }
+
+  it("resumes from its offset after a lost stream, and forgets what is gone", async () => {
+    const t = rig();
+    t.link.attach("s", t.viewer);
+    t.link.open();
+    await until("a stream", () => t.streams.length === 1);
+    expect(t.streams[0]!.body.attach).toEqual([{ s: "s" }]);
+    t.streams[0]!.send(t.hello("s", "other"));
+    t.streams[0]!.send({ t: "snap", s: "s", cols: 80, rows: 24, d: "$ ", n: 2 });
+    t.streams[0]!.send({ t: "o", s: "s", d: "ls", n: 4 });
+    // The same again, and something unwatched.
+    t.streams[0]!.send({ t: "o", s: "s", d: "ls", n: 4 });
+    t.streams[0]!.send({ t: "act", s: "other" });
+    await until("activity", () => t.link.state.get().unread.other === "output");
+    expect(t.seen).toEqual(["snap:$ ", "ls"]);
+    t.streams[0]!.end();
+    await until("another stream", () => t.streams.length === 2);
+    expect(t.streams[1]!.body.attach).toEqual([{ s: "s", from: { n: 4, cols: 80, rows: 24 } }]);
+    t.streams[1]!.send(t.hello("s"));
+    await until("the new list", () => Object.keys(t.link.state.get().sessions).length === 1);
+    t.streams[1]!.send({ t: "gone", s: "s" });
+    await until("it to go", () => !t.link.state.get().sessions.s);
+    t.link.close();
+  });
+
+  it("asks for the whole screen when output is missing", async () => {
+    const t = rig();
+    t.link.attach("s", t.viewer);
+    t.link.open();
+    await until("a stream", () => t.streams.length === 1);
+    t.streams[0]!.send(t.hello("s"));
+    t.streams[0]!.send({ t: "snap", s: "s", cols: 80, rows: 24, d: "", n: 10 });
+    t.streams[0]!.send({ t: "o", s: "s", d: "xy", n: 20 });
+    await until("the request", () => t.calls.length === 1);
+    expect(t.calls[0]).toEqual(["views/v1/attach", { s: "s" }]);
+    expect(t.seen).toEqual(["snap:"]);
+    t.link.close();
+  });
+
+  it("types in order, sends a lost request again under the same number, and gives up aloud", async () => {
+    const t = rig();
+    let down = 1;
+    t.answer(() => {
+      if (down-- > 0) throw new TypeError("failed to fetch");
+      return Response.json({ ok: true });
+    });
+    t.link.input("s", "a");
+    t.link.input("s", "b");
+    t.link.input("s", "c");
+    await until("the keys", () => t.calls.length === 3);
+    expect(t.calls.map(([, b]) => [b.d, b.seq])).toEqual([["a", 1], ["a", 1], ["bc", 2]]);
+    vi.useFakeTimers();
+    try {
+      down = 100;
+      t.link.input("s", "d");
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(t.problems).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

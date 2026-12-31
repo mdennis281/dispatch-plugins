@@ -37,7 +37,8 @@ env:
   # membrane, and the test context's `provides`, `callAs` and `revoke`, which
   # remote-host's machines@1 is built and tested on. After #532 (C1, the
   # manifest's `dependencies`/`provides`) and #519 (`ctx.tools`).
-  DISPATCH_REF: ed2ac93553861597b679996637e9f8c829624fbc
+  # 1864063 (#818): after #816, `host.slots.page`, which terminal is.
+  DISPATCH_REF: 1864063753d1e6fae3d020d94b9ff22e7f5fd3ae
 
 jobs:
   plugins:
@@ -112,6 +113,55 @@ jobs:
       - name: Test
         working-directory: dispatch-plugins
         run: pnpm test
+
+  # terminal ships node-pty's native builds and starts real shells, and ConPTY
+  # and a Mac's spawn-helper have nothing in common with what the Linux job
+  # above runs. Its bundles are checked there.
+  terminal:
+    name: terminal on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out dispatch-plugins
+        uses: actions/checkout@v4
+        with:
+          path: dispatch-plugins
+
+      - name: Check out Dispatch (for the plugin SDK)
+        uses: actions/checkout@v4
+        with:
+          repository: mdennis281/dispatch
+          ref: ${{ env.DISPATCH_REF }}
+          path: dispatch
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.5.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Build @dispatch/shared and @dispatch/plugin-sdk
+        working-directory: dispatch
+        run: |
+          pnpm install --frozen-lockfile --filter "@dispatch/plugin-sdk..."
+          pnpm --filter @dispatch/shared --filter @dispatch/plugin-sdk build
+
+      - name: Install
+        working-directory: dispatch-plugins
+        env:
+          DISPATCH_REPO: ${{ github.workspace }}/dispatch
+        run: pnpm install --frozen-lockfile
+
+      - name: Test terminal
+        working-directory: dispatch-plugins
+        run: pnpm --filter @dispatch-plugins/terminal test
 
   # dispatch-host runs on the user's Macs, so its process handling (BSD ps,
   # pgrep -s, lsof, /bin/bash 3.2, shasum) is tested on macOS too, not only

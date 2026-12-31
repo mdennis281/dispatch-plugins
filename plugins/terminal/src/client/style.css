@@ -1,0 +1,142 @@
+/*
+ * Every rule is under .dt, so nothing here can reach the app around it, and
+ * every colour is one of the app's own variables, so each theme just works.
+ */
+.dt { --dt-r: 10px; font-size: 13px; color: var(--p-text-secondary); }
+.dt-page { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; background: var(--p-surface); }
+.dt-grow { flex: 1; min-width: 0; }
+.dt-icon { width: 14px; height: 14px; flex: none; color: var(--p-text-muted); }
+.dt-wide { display: contents; }
+
+/* tabs */
+.dt-bar { display: flex; align-items: center; gap: 2px; padding: 6px 8px 0; flex: none; }
+.dt-tabs { display: flex; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: none; margin-right: 4px; }
+.dt-tabs::-webkit-scrollbar { display: none; }
+.dt-tab {
+  position: relative; display: flex; align-items: center; gap: 7px; flex: 0 1 auto; min-width: 96px; max-width: 220px; height: 30px;
+  padding: 0 4px 0 9px; border: 1px solid transparent; border-radius: 8px; cursor: default; user-select: none;
+  color: var(--p-text-muted); transition: background .15s, color .15s, opacity .15s; outline: none;
+}
+.dt-tab:hover { background: var(--p-hover); color: var(--p-text-secondary); }
+.dt-tab[aria-selected="true"] { background: var(--p-selected); border-color: var(--p-line); color: var(--p-text-primary); }
+.dt-tab[aria-selected="true"]::after {
+  content: ""; position: absolute; left: 10px; right: 10px; bottom: -1px; height: 2px; border-radius: 2px;
+  background: var(--p-accent); box-shadow: 0 0 10px var(--p-accent-line);
+}
+.dt-tab:focus-visible { box-shadow: 0 0 0 2px var(--p-accent-line); }
+.dt-tab[data-dragged="true"] { opacity: .4; }
+.dt-tab[data-ended="true"] .dt-title { opacity: .6; text-decoration: line-through; }
+.dt-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.dt-tab input { flex: 1; min-width: 0; width: 100px; background: transparent; border: 0; outline: 0; color: var(--p-text-primary); font-size: 12px; }
+.dt-x { opacity: 0; transition: opacity .12s; }
+.dt-tab:hover .dt-x, .dt-tab[aria-selected="true"] .dt-x, .dt-x:focus-within { opacity: 1; }
+.dt-many { padding: 0 5px; border-radius: 6px; background: var(--p-active); font-size: 10px; line-height: 16px; }
+.dt-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--p-text-faint); }
+.dt-dot[data-bell="true"] { background: var(--p-accent); box-shadow: 0 0 8px var(--p-accent); animation: dt-pulse 1.4s ease-in-out infinite; }
+.dt-dot[data-bad="true"] { background: var(--p-danger); }
+.dt-shell { flex: none; font: 700 11px/1 "JetBrains Mono", "Cascadia Code", Consolas, monospace; letter-spacing: -1px; width: 16px; }
+.dt-shell[data-big="true"] {
+  width: 38px; height: 38px; display: grid; place-items: center; font-size: 15px; border-radius: 9px;
+  background: color-mix(in srgb, currentColor 13%, transparent); border: 1px solid color-mix(in srgb, currentColor 28%, transparent);
+}
+
+/* the terminals */
+.dt-stage { position: relative; flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); padding: 6px 8px 8px; }
+.dt-split { display: grid; min-width: 0; min-height: 0; }
+.dt-split[data-dir="row"] { grid-template: minmax(0, 1fr) / minmax(0, var(--a)) 8px minmax(0, var(--b)); }
+.dt-split[data-dir="col"] { grid-template: minmax(0, var(--a)) 8px minmax(0, var(--b)) / minmax(0, 1fr); }
+.dt-handle { position: relative; touch-action: none; outline: none; }
+.dt-split[data-dir="row"] > .dt-handle { cursor: col-resize; }
+.dt-split[data-dir="col"] > .dt-handle { cursor: row-resize; }
+.dt-handle::after { content: ""; position: absolute; inset: 0; margin: auto; border-radius: 3px; background: var(--p-line-strong); transition: background .15s; }
+.dt-split[data-dir="row"] > .dt-handle::after { width: 3px; height: 34px; }
+.dt-split[data-dir="col"] > .dt-handle::after { height: 3px; width: 34px; }
+.dt-handle:hover::after, .dt-handle:active::after, .dt-handle:focus-visible::after { background: var(--p-accent); }
+.dt-pane {
+  position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden;
+  border-radius: var(--dt-r); border: 1px solid var(--p-line); transition: border-color .15s, box-shadow .15s;
+}
+.dt-split .dt-pane[data-focused="true"] { border-color: var(--p-accent-line); box-shadow: 0 0 0 1px var(--p-accent-line), 0 6px 26px -14px var(--p-accent); }
+.dt-split .dt-pane[data-focused="false"] .dt-box { opacity: .72; }
+.dt-box { flex: 1; min-height: 0; overflow: hidden; padding: 10px 4px 6px 12px; transition: opacity .15s; }
+.dt-xterm, .dt-xterm .xterm { width: 100%; height: 100%; }
+.dt-xterm .xterm-viewport { background: transparent !important; }
+
+.dt-size {
+  position: absolute; inset: 0; margin: auto; width: max-content; height: max-content; padding: 7px 14px; border-radius: 9px; pointer-events: none;
+  background: var(--p-overlay); border: 1px solid var(--p-line-strong); color: var(--p-text-primary); font-variant-numeric: tabular-nums;
+  box-shadow: 0 10px 30px -10px #0009; animation: dt-in .12s ease-out;
+}
+.dt-bell { position: absolute; inset: 0; pointer-events: none; border-radius: inherit; box-shadow: inset 0 0 0 2px var(--p-accent), inset 0 0 40px var(--p-accent-ghost); animation: dt-out .45s ease-out forwards; }
+.dt-ended { display: flex; align-items: center; gap: 8px; padding: 7px 8px 7px 13px; background: var(--p-panel); border-top: 1px solid var(--p-line); font-size: 12px; }
+.dt-away { align-items: center; justify-content: center; gap: 12px; color: var(--p-text-muted); }
+.dt-away > svg { width: 26px; height: 26px; color: var(--p-accent); }
+.dt-away > div { display: flex; gap: 8px; }
+
+.dt-find {
+  position: absolute; top: 8px; right: 14px; z-index: 5; display: flex; align-items: center; gap: 2px; padding: 4px 4px 4px 10px; max-width: calc(100% - 28px);
+  background: var(--p-overlay); border: 1px solid var(--p-line-strong); border-radius: 10px; box-shadow: 0 12px 32px -12px #000a; animation: dt-drop .14s ease-out;
+}
+.dt-find input { width: 170px; min-width: 40px; margin: 0 6px; background: transparent; border: 0; outline: 0; color: var(--p-text-primary); font-size: 13px; }
+/* The app rings every focused field; in these the bar round them says it already. */
+.dt .dt-find input:focus, .dt .dt-tab input:focus { outline: none; box-shadow: none; }
+.dt-count { min-width: 38px; margin-right: 4px; text-align: right; font-size: 11px; font-variant-numeric: tabular-nums; color: var(--p-text-muted); }
+.dt-count[data-none="true"] { color: var(--p-danger); }
+
+.dt-lost {
+  position: absolute; top: 16px; left: 50%; transform: translateX(-50%); z-index: 6; display: flex; align-items: center; gap: 8px; padding: 6px 13px; border-radius: 99px;
+  background: var(--p-overlay); border: 1px solid var(--p-line-strong); font-size: 12px; box-shadow: 0 10px 30px -12px #000a;
+}
+.dt-lost i { width: 7px; height: 7px; border-radius: 50%; background: var(--p-warn); animation: dt-pulse 1.2s ease-in-out infinite; }
+
+/* nothing open */
+.dt-launch { grid-area: 1 / 1; place-self: center; display: flex; flex-direction: column; align-items: center; gap: 5px; width: min(560px, 100%); padding: 20px 8px; max-height: 100%; overflow-y: auto; }
+.dt-launch h2 { margin-top: 14px; font-size: 17px; font-weight: 600; color: var(--p-text-primary); }
+.dt-launch p { max-width: 100%; overflow-wrap: anywhere; text-align: center; font: 12px "JetBrains Mono", "Cascadia Code", Consolas, monospace; color: var(--p-text-muted); }
+.dt-mark {
+  display: flex; align-items: center; justify-content: center; gap: 7px; width: 84px; height: 62px; border-radius: 15px;
+  background: var(--p-inset); border: 1px solid var(--p-line-strong); box-shadow: 0 0 60px -12px var(--p-accent-line), inset 0 1px 0 var(--p-line);
+}
+.dt-mark b { font-size: 25px; line-height: 1; color: var(--p-accent); }
+.dt-mark i { width: 12px; height: 23px; border-radius: 2px; background: var(--p-text-primary); animation: dt-blink 1.1s steps(1) infinite; }
+.dt-shells { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px; width: 100%; margin-top: 20px; }
+/* Doubled to outrank the kit button's own height and centring. */
+.dt .dt-card.dt-card { display: flex; justify-content: flex-start; align-items: center; gap: 12px; height: auto; padding: 9px 13px 9px 9px; border-radius: 12px; text-align: left; transition: transform .12s, border-color .12s; }
+.dt .dt-card.dt-card:hover { transform: translateY(-1px); border-color: var(--p-accent-line); }
+.dt .dt-card.dt-card > span:nth-child(2) { flex: 1; }
+.dt-card kbd { padding: 1px 6px; border-radius: 5px; border: 1px solid var(--p-line-strong); font-size: 10px; color: var(--p-text-muted); }
+
+/* menus and dialogs live on <body> */
+.dt-menu {
+  position: fixed; z-index: 1000; min-width: 210px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow-y: auto; padding: 5px;
+  background: var(--p-overlay); border: 1px solid var(--p-line-strong); border-radius: 11px; box-shadow: 0 18px 50px -14px #000b; animation: dt-in .1s ease-out;
+}
+.dt-menu hr { margin: 5px 4px; border: 0; border-top: 1px solid var(--p-line); }
+.dt-menu p { padding: 5px 8px 4px; font-size: 11px; color: var(--p-text-faint); }
+.dt-menu svg { width: 15px; height: 15px; flex: none; }
+.dt-menu button:focus-visible { outline: none; background: var(--p-active); color: var(--p-text-primary); }
+.dt-preview { max-height: 240px; overflow: auto; padding: 10px 12px; border-radius: 8px; background: var(--p-inset); border: 1px solid var(--p-line); font: 12px/1.5 "JetBrains Mono", "Cascadia Code", Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--p-text-primary); }
+.dt-settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px 16px; }
+.dt-sample { grid-column: 1 / -1; padding: 13px 15px; border-radius: 10px; border: 1px solid var(--p-line); font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace; line-height: 1.55; }
+.dt-toggles { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 9px; align-items: flex-start; }
+
+/* touch */
+.dt-keys { display: none; }
+@media (pointer: coarse) {
+  .dt-keys { display: flex; gap: 3px; flex: none; overflow-x: auto; padding: 5px 6px; background: var(--p-panel); border-top: 1px solid var(--p-line); scrollbar-width: none; }
+  .dt-keys > * { flex: none; min-width: 38px; min-height: 34px; }
+  .dt-x { opacity: 1; }
+}
+@media (max-width: 640px) {
+  .dt-wide { display: none; }
+  .dt-bar { padding: 5px 5px 0; }
+  .dt-stage { padding: 5px; }
+  .dt-box { padding: 7px 2px 4px 7px; }
+}
+
+@keyframes dt-in { from { opacity: 0; scale: .97; } }
+@keyframes dt-drop { from { opacity: 0; translate: 0 -8px; } }
+@keyframes dt-out { to { opacity: 0; } }
+@keyframes dt-pulse { 50% { opacity: .35; } }
+@keyframes dt-blink { 50% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .dt *, .dt { animation-duration: .01ms !important; transition: none !important; } }
