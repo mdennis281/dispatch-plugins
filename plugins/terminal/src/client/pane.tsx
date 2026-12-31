@@ -38,7 +38,8 @@ export function Pane({ session, focused, grab, staying, onFocus, onCommand, extr
   const info = useStore(link.state, (s) => s.sessions[session]);
   const prefs = useStore(link.state, (s) => s.prefs);
   const box = useRef<HTMLDivElement>(null);
-  const [finding, setFinding] = useState(false);
+  /** 0: the find bar is closed. It goes up each time it is asked for, open or not. */
+  const [finding, setFinding] = useState(0);
   const [menu, setMenu] = useState<MenuState>();
   const [paste, setPaste] = useState<{ text: string; answer(ok: boolean): void }>();
 
@@ -49,7 +50,7 @@ export function Pane({ session, focused, grab, staying, onFocus, onCommand, extr
   useLayoutEffect(() => {
     view.hooks = {
       command: (c) => {
-        if (c === "find") setFinding(true);
+        if (c === "find") setFinding((n) => n + 1);
         else if (c === "clear") link.clear(session);
         else live.current.onCommand(c);
       },
@@ -80,7 +81,7 @@ export function Pane({ session, focused, grab, staying, onFocus, onCommand, extr
     { label: "Select all", icon: <TextSelect />, run: () => view.term.selectAll() },
     { label: "Copy everything", icon: <CopyCheck />, run: () => void view.copyAll() },
     "line",
-    { label: "Find", icon: <Search />, hint: keyLabel("Ctrl+Shift+F", "⌘F"), run: () => setFinding(true) },
+    { label: "Find", icon: <Search />, hint: keyLabel("Ctrl+Shift+F", "⌘F"), run: () => setFinding((n) => n + 1) },
     { label: "Clear", icon: <Eraser />, hint: keyLabel("Alt+Shift+K", "⌘K"), run: () => link.clear(session) },
     ...(extra ?? []),
   ];
@@ -90,11 +91,12 @@ export function Pane({ session, focused, grab, staying, onFocus, onCommand, extr
     <div className="dt-pane" data-focused={focused} style={{ background }}>
       <div ref={box} className="dt-box" />
       <Overlay view={view} />
-      {finding && (
+      {finding > 0 && (
         <FindBar
           view={view}
+          asked={finding}
           onClose={() => {
-            setFinding(false);
+            setFinding(0);
             view.endFind();
             view.focus();
           }}
@@ -161,11 +163,16 @@ function Overlay({ view }: { view: TermView }) {
   );
 }
 
-function FindBar({ view, onClose }: { view: TermView; onClose(): void }) {
+function FindBar({ view, asked, onClose }: { view: TermView; asked: number; onClose(): void }) {
   const { IconButton } = useEnv().ui;
   const [text, setText] = useState("");
   const [matchCase, setMatchCase] = useState(false);
   const [regex, setRegex] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  useLayoutEffect(() => {
+    input.current!.focus();
+    input.current!.select();
+  }, [asked]);
   const { index, count } = useStore(view.found, (f) => f);
   const go = useCallback(
     (back: boolean, typing = false) => view.find(text, { back, matchCase, regex, typing }),
@@ -187,7 +194,7 @@ function FindBar({ view, onClose }: { view: TermView; onClose(): void }) {
     >
       <Search className="dt-icon" />
       <input
-        autoFocus
+        ref={input}
         aria-label="Find in this terminal"
         placeholder="Find"
         spellCheck={false}

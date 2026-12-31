@@ -155,6 +155,8 @@ export class TermView implements Viewer {
 
   unmount(): void {
     clearTimeout(this.fitTimer);
+    // Its find bar goes with the page. Left on, it would go on selecting matches as output comes.
+    this.endFind();
     this.observer?.disconnect();
     this.detach?.();
     this.detach = undefined;

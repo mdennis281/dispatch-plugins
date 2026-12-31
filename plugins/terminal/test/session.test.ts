@@ -160,6 +160,29 @@ describe("Session", () => {
     expect(ev.gones).toEqual([session]);
   });
 
+  it("takes no directory on another machine from what is printed", async () => {
+    const { session, pty } = open();
+    const urls = ["file:////evil/share", "file://host/%5C%5Cevil/share", "file://host/%5Cevil/share"];
+    pty.last().print(["\\\\evil\\share", "//evil/share", "\\/evil/share", "\\\\?\\UNC\\evil\\share"].map((p) => `\x1b]9;9;${p}\x07\x1b]9;9;"${p}"\x07`).join(""));
+    pty.last().print(urls.map((u) => `\x1b]7;${u}\x07`).join(""));
+    await session.snapshot();
+    expect(session.info.cwd).toBe("/");
+    pty.last().print("\x1b]9;9;C:\\src\x07");
+    await session.snapshot();
+    expect(session.info.cwd).toBe("C:\\src");
+  });
+
+  it("tells of a title that keeps changing now and then, and of the last one", async () => {
+    const { session, pty, ev } = open();
+    for (let i = 0; i <= 5000; i++) pty.last().print(`\x1b]0;line ${i}\x07`);
+    await session.snapshot();
+    expect(ev.infos).toBeLessThan(20);
+    const before = ev.infos;
+    await new Promise((r) => setTimeout(r, 150));
+    expect(ev.infos).toBeGreaterThan(before);
+    expect(session.info.title).toBe("line 5000");
+  });
+
   it("hands on what a program copies, and does not let one read", async () => {
     const { session, pty, ev } = open();
     pty.last().print("\x1b]52;c;aGk=\x07\x1b]52;c;?\x07");

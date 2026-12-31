@@ -156,7 +156,8 @@ export function TerminalPage({ project, store, ui }: PageProps) {
     "line",
     { label: "Split right", icon: <Columns2 />, hint: keyLabel("Alt+Shift+D", "⌥⇧D"), run: () => void start(undefined, { s, dir: "row" }) },
     { label: "Split down", icon: <Rows2 />, hint: keyLabel("Alt+Shift+S", "⌥⇧S"), run: () => void start(undefined, { s, dir: "col" }) },
-    ...(tab && L.leaves(tab.root).length > 1
+    // Of the tab it is on, which a menu on the tab strip has only just shown.
+    ...(L.leaves(L.tabOf(layout, s)?.root ?? { s }).length > 1
       ? [{ label: "Move to its own tab", icon: <Plus />, run: () => change((l) => L.add(L.remove(l, s), s)) }]
       : []),
     { label: "Open in a window", icon: <SquareArrowOutUpRight />, run: () => popOut(s) },

@@ -21603,6 +21603,7 @@ class TermView {
   unmount() {
     var _a2, _b2, _c3;
     clearTimeout(this.fitTimer);
+    this.endFind();
     (_a2 = this.observer) == null ? void 0 : _a2.disconnect();
     (_b2 = this.detach) == null ? void 0 : _b2.call(this);
     this.detach = void 0;
@@ -21958,7 +21959,7 @@ function Pane({ session: session2, focused, grab, staying, onFocus, onCommand, e
   const info = useStore(link.state, (s15) => s15.sessions[session2]);
   const prefs = useStore(link.state, (s15) => s15.prefs);
   const box = reactExports.useRef(null);
-  const [finding, setFinding] = reactExports.useState(false);
+  const [finding, setFinding] = reactExports.useState(0);
   const [menu, setMenu] = reactExports.useState();
   const [paste, setPaste] = reactExports.useState();
   const live = reactExports.useRef({ onCommand, onFocus });
@@ -21966,7 +21967,7 @@ function Pane({ session: session2, focused, grab, staying, onFocus, onCommand, e
   reactExports.useLayoutEffect(() => {
     view.hooks = {
       command: (c) => {
-        if (c === "find") setFinding(true);
+        if (c === "find") setFinding((n) => n + 1);
         else if (c === "clear") link.clear(session2);
         else live.current.onCommand(c);
       },
@@ -21997,7 +21998,7 @@ function Pane({ session: session2, focused, grab, staying, onFocus, onCommand, e
     { label: "Select all", icon: /* @__PURE__ */ jsxRuntimeExports.jsx(TextSelect, {}), run: () => view.term.selectAll() },
     { label: "Copy everything", icon: /* @__PURE__ */ jsxRuntimeExports.jsx(CopyCheck, {}), run: () => void view.copyAll() },
     "line",
-    { label: "Find", icon: /* @__PURE__ */ jsxRuntimeExports.jsx(Search, {}), hint: keyLabel("Ctrl+Shift+F", "⌘F"), run: () => setFinding(true) },
+    { label: "Find", icon: /* @__PURE__ */ jsxRuntimeExports.jsx(Search, {}), hint: keyLabel("Ctrl+Shift+F", "⌘F"), run: () => setFinding((n) => n + 1) },
     { label: "Clear", icon: /* @__PURE__ */ jsxRuntimeExports.jsx(Eraser, {}), hint: keyLabel("Alt+Shift+K", "⌘K"), run: () => link.clear(session2) },
     ...extra ?? []
   ];
@@ -22005,12 +22006,13 @@ function Pane({ session: session2, focused, grab, staying, onFocus, onCommand, e
   return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "dt-pane", "data-focused": focused, style: { background }, children: [
     /* @__PURE__ */ jsxRuntimeExports.jsx("div", { ref: box, className: "dt-box" }),
     /* @__PURE__ */ jsxRuntimeExports.jsx(Overlay, { view }),
-    finding && /* @__PURE__ */ jsxRuntimeExports.jsx(
+    finding > 0 && /* @__PURE__ */ jsxRuntimeExports.jsx(
       FindBar,
       {
         view,
+        asked: finding,
         onClose: () => {
-          setFinding(false);
+          setFinding(0);
           view.endFind();
           view.focus();
         }
@@ -22059,11 +22061,16 @@ function Overlay({ view }) {
     bell > 0 && /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "dt-bell" }, bell)
   ] });
 }
-function FindBar({ view, onClose }) {
+function FindBar({ view, asked, onClose }) {
   const { IconButton } = useEnv().ui;
   const [text, setText] = reactExports.useState("");
   const [matchCase, setMatchCase] = reactExports.useState(false);
   const [regex, setRegex] = reactExports.useState(false);
+  const input = reactExports.useRef(null);
+  reactExports.useLayoutEffect(() => {
+    input.current.focus();
+    input.current.select();
+  }, [asked]);
   const { index, count } = useStore(view.found, (f) => f);
   const go = reactExports.useCallback(
     (back, typing = false) => view.find(text, { back, matchCase, regex, typing }),
@@ -22087,7 +22094,7 @@ function FindBar({ view, onClose }) {
         /* @__PURE__ */ jsxRuntimeExports.jsx(
           "input",
           {
-            autoFocus: true,
+            ref: input,
             "aria-label": "Find in this terminal",
             placeholder: "Find",
             spellCheck: false,

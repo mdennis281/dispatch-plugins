@@ -36,6 +36,10 @@ const PARTIAL_CHARS = 64 * 1024;
 const TOO_SOON_MS = 1500;
 /** After a hang-up, how long a shell on macOS or Linux gets before it is killed. */
 const KILL_GRACE_MS = 2000;
+/** A program can set its title with every line it prints. The pages are told this often at most. */
+const INFO_MS = 100;
+/** Windows opens no longer path. */
+const CWD_CHARS = 32 * 1024;
 
 export interface SessionEvents {
   output(s: Session): void;
@@ -87,6 +91,7 @@ export class Session {
   private startedAt = 0;
   private closed = false;
   private finished = false;
+  private telling: NodeJS.Timeout | undefined;
   /** The last input taken from each page, so that one sent again is not typed again. */
   private readonly seen = new Map<string, number>();
 
@@ -170,10 +175,12 @@ export class Session {
       if (this.closed || (exitCode === 0 && Date.now() - this.startedAt > TOO_SOON_MS)) this.finish();
       else this.opts.events.info(this);
     });
-    // Windows reports a shell that could not be started here, after the fact, and calls
-    // onExit as well. Unheard, it would be an uncaught exception, and Dispatch with it.
-    (child as { onError?: (fn: (err: Error) => void) => void }).onError?.((err) => {
+    // Windows reports a shell that could not be started here, after the fact. node-pty passes
+    // on only an exit, before this, so the pages have been told of one without a reason.
+    (child as { _agent?: { onError?(fn: (err: Error) => void): void } })._agent?.onError?.((err) => {
+      if (this.finished || (this.pty && this.pty !== child)) return;
       this.info.error = err.message;
+      this.opts.events.info(this);
     });
     (child as { on?: (event: "error", fn: (err: NodeJS.ErrnoException) => void) => void }).on?.("error", (err) => {
       // EIO is how a PTY on Linux ends once its shell has, and EAGAIN is nothing yet to read. node-pty passes over both.
@@ -298,6 +305,7 @@ export class Session {
   private finish(): void {
     if (this.finished) return;
     this.finished = true;
+    clearTimeout(this.telling);
     this.opts.events.gone(this);
     this.screen.dispose();
   }
@@ -306,16 +314,26 @@ export class Session {
     const next = title.slice(0, 200);
     if (next === this.info.title) return;
     this.info.title = next;
-    this.opts.events.info(this);
+    this.tellSoon();
   }
 
   private setCwd(cwd: string | undefined): boolean {
+    // Anything that is printed can say this, a file from somewhere else too, and a split starts
+    // there. So not on another machine (`\\host\share`): Windows signs in to it as soon as it looks.
+    if (!cwd || /^[\\/]{2}/.test(cwd) || cwd.length > CWD_CHARS) return true;
     // A path inside a WSL distribution is not one Windows can start a shell in.
-    if (cwd && this.info.shellKind !== "linux" && cwd !== this.info.cwd) {
+    if (this.info.shellKind !== "linux" && cwd !== this.info.cwd) {
       this.info.cwd = cwd;
-      this.opts.events.info(this);
+      this.tellSoon();
     }
     return true;
+  }
+
+  private tellSoon(): void {
+    this.telling ??= setTimeout(() => {
+      this.telling = undefined;
+      this.opts.events.info(this);
+    }, INFO_MS);
   }
 }
 

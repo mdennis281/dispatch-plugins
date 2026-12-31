@@ -97,6 +97,21 @@ describe("a real shell", () => {
     await until("the consoles to end", () => conhosts() <= before.conhosts);
   });
 
+  it.runIf(process.platform === "win32")("says why a shell could not be started", async () => {
+    const file = join(root, "not-a-program.txt");
+    writeFileSync(file, "hello");
+    const ev = events();
+    const session = new Session({
+      id: "fails", projectId: "p", shell: { id: "custom", label: "custom", kind: "other", file, args: [] }, cwd: root,
+      cols: 80, rows: 24, scrollback: 100, env: terminalEnv(process.env, "0"), pty: loadPty(plugin, join(root, "live")), colors: () => undefined, events: ev,
+    });
+    await until("its end", () => session.info.status === "exited");
+    expect(session.info.error).toMatch(/cannot create process/i);
+    // The exit, and then the reason.
+    expect(ev.infos).toBe(2);
+    session.close();
+  });
+
   it.runIf(process.platform !== "win32")("says so when a signal killed it", async () => {
     const pty = loadPty(plugin, join(root, "live"));
     const ev = events();

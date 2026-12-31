@@ -5638,6 +5638,8 @@ const RESUME_AT = 256 * 1024;
 const PARTIAL_CHARS = 64 * 1024;
 const TOO_SOON_MS = 1500;
 const KILL_GRACE_MS = 2e3;
+const INFO_MS = 100;
+const CWD_CHARS = 32 * 1024;
 class Session {
   constructor(opts) {
     this.opts = opts;
@@ -5698,6 +5700,7 @@ class Session {
   startedAt = 0;
   closed = false;
   finished = false;
+  telling;
   /** The last input taken from each page, so that one sent again is not typed again. */
   seen = /* @__PURE__ */ new Map();
   start() {
@@ -5729,8 +5732,10 @@ class Session {
       if (this.closed || exitCode === 0 && Date.now() - this.startedAt > TOO_SOON_MS) this.finish();
       else this.opts.events.info(this);
     });
-    child.onError?.((err) => {
+    child._agent?.onError?.((err) => {
+      if (this.finished || this.pty && this.pty !== child) return;
       this.info.error = err.message;
+      this.opts.events.info(this);
     });
     child.on?.("error", (err) => {
       if (err.code !== "EIO" && err.code !== "EAGAIN") this.info.error = err.message;
@@ -5838,6 +5843,7 @@ class Session {
   finish() {
     if (this.finished) return;
     this.finished = true;
+    clearTimeout(this.telling);
     this.opts.events.gone(this);
     this.screen.dispose();
   }
@@ -5845,14 +5851,21 @@ class Session {
     const next = title.slice(0, 200);
     if (next === this.info.title) return;
     this.info.title = next;
-    this.opts.events.info(this);
+    this.tellSoon();
   }
   setCwd(cwd) {
-    if (cwd && this.info.shellKind !== "linux" && cwd !== this.info.cwd) {
+    if (!cwd || /^[\\/]{2}/.test(cwd) || cwd.length > CWD_CHARS) return true;
+    if (this.info.shellKind !== "linux" && cwd !== this.info.cwd) {
       this.info.cwd = cwd;
-      this.opts.events.info(this);
+      this.tellSoon();
     }
     return true;
+  }
+  tellSoon() {
+    this.telling ??= setTimeout(() => {
+      this.telling = void 0;
+      this.opts.events.info(this);
+    }, INFO_MS);
   }
 }
 const coreOf = (screen) => screen._core;

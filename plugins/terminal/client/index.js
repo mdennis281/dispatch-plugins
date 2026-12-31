@@ -14367,6 +14367,7 @@ class TermView {
   unmount() {
     var _a2, _b2, _c3;
     clearTimeout(this.fitTimer);
+    this.endFind();
     (_a2 = this.observer) == null ? void 0 : _a2.disconnect();
     (_b2 = this.detach) == null ? void 0 : _b2.call(this);
     this.detach = void 0;
@@ -14817,7 +14818,7 @@ function Pane({ session, focused, grab, staying, onFocus, onCommand, extra }) {
   const info = useStore(link.state, (s15) => s15.sessions[session]);
   const prefs = useStore(link.state, (s15) => s15.prefs);
   const box = useRef(null);
-  const [finding, setFinding] = useState(false);
+  const [finding, setFinding] = useState(0);
   const [menu, setMenu] = useState();
   const [paste, setPaste] = useState();
   const live = useRef({ onCommand, onFocus });
@@ -14825,7 +14826,7 @@ function Pane({ session, focused, grab, staying, onFocus, onCommand, extra }) {
   useLayoutEffect(() => {
     view.hooks = {
       command: (c) => {
-        if (c === "find") setFinding(true);
+        if (c === "find") setFinding((n) => n + 1);
         else if (c === "clear") link.clear(session);
         else live.current.onCommand(c);
       },
@@ -14856,7 +14857,7 @@ function Pane({ session, focused, grab, staying, onFocus, onCommand, extra }) {
     { label: "Select all", icon: /* @__PURE__ */ jsx(TextSelect, {}), run: () => view.term.selectAll() },
     { label: "Copy everything", icon: /* @__PURE__ */ jsx(CopyCheck, {}), run: () => void view.copyAll() },
     "line",
-    { label: "Find", icon: /* @__PURE__ */ jsx(Search, {}), hint: keyLabel("Ctrl+Shift+F", "⌘F"), run: () => setFinding(true) },
+    { label: "Find", icon: /* @__PURE__ */ jsx(Search, {}), hint: keyLabel("Ctrl+Shift+F", "⌘F"), run: () => setFinding((n) => n + 1) },
     { label: "Clear", icon: /* @__PURE__ */ jsx(Eraser, {}), hint: keyLabel("Alt+Shift+K", "⌘K"), run: () => link.clear(session) },
     ...extra ?? []
   ];
@@ -14864,12 +14865,13 @@ function Pane({ session, focused, grab, staying, onFocus, onCommand, extra }) {
   return /* @__PURE__ */ jsxs("div", { className: "dt-pane", "data-focused": focused, style: { background }, children: [
     /* @__PURE__ */ jsx("div", { ref: box, className: "dt-box" }),
     /* @__PURE__ */ jsx(Overlay, { view }),
-    finding && /* @__PURE__ */ jsx(
+    finding > 0 && /* @__PURE__ */ jsx(
       FindBar,
       {
         view,
+        asked: finding,
         onClose: () => {
-          setFinding(false);
+          setFinding(0);
           view.endFind();
           view.focus();
         }
@@ -14918,11 +14920,16 @@ function Overlay({ view }) {
     bell > 0 && /* @__PURE__ */ jsx("div", { className: "dt-bell" }, bell)
   ] });
 }
-function FindBar({ view, onClose }) {
+function FindBar({ view, asked, onClose }) {
   const { IconButton } = useEnv().ui;
   const [text, setText] = useState("");
   const [matchCase, setMatchCase] = useState(false);
   const [regex, setRegex] = useState(false);
+  const input = useRef(null);
+  useLayoutEffect(() => {
+    input.current.focus();
+    input.current.select();
+  }, [asked]);
   const { index, count } = useStore(view.found, (f) => f);
   const go = useCallback(
     (back, typing = false) => view.find(text, { back, matchCase, regex, typing }),
@@ -14946,7 +14953,7 @@ function FindBar({ view, onClose }) {
         /* @__PURE__ */ jsx(
           "input",
           {
-            autoFocus: true,
+            ref: input,
             "aria-label": "Find in this terminal",
             placeholder: "Find",
             spellCheck: false,
@@ -15266,19 +15273,23 @@ function TerminalPage({ project, store, ui: ui3 }) {
     };
     (_a2 = run[c]) == null ? void 0 : _a2.call(run);
   };
-  const paneParts = (s15) => [
-    "line",
-    { label: "Split right", icon: /* @__PURE__ */ jsx(Columns2, {}), hint: keyLabel("Alt+Shift+D", "⌥⇧D"), run: () => void start(void 0, { s: s15, dir: "row" }) },
-    { label: "Split down", icon: /* @__PURE__ */ jsx(Rows2, {}), hint: keyLabel("Alt+Shift+S", "⌥⇧S"), run: () => void start(void 0, { s: s15, dir: "col" }) },
-    ...tab && leaves(tab.root).length > 1 ? [{ label: "Move to its own tab", icon: /* @__PURE__ */ jsx(Plus, {}), run: () => change((l2) => add(remove(l2, s15), s15)) }] : [],
-    { label: "Open in a window", icon: /* @__PURE__ */ jsx(SquareArrowOutUpRight, {}), run: () => popOut(s15) },
-    { label: "Rename", icon: /* @__PURE__ */ jsx(Pencil, {}), run: () => {
-      var _a2;
-      return setRenaming((_a2 = tabOf(layout, s15)) == null ? void 0 : _a2.id);
-    } },
-    "line",
-    { label: "Close", icon: /* @__PURE__ */ jsx(X$2, {}), hint: keyLabel("Alt+Shift+W", "⌥⇧W"), run: () => close(s15) }
-  ];
+  const paneParts = (s15) => {
+    var _a2;
+    return [
+      "line",
+      { label: "Split right", icon: /* @__PURE__ */ jsx(Columns2, {}), hint: keyLabel("Alt+Shift+D", "⌥⇧D"), run: () => void start(void 0, { s: s15, dir: "row" }) },
+      { label: "Split down", icon: /* @__PURE__ */ jsx(Rows2, {}), hint: keyLabel("Alt+Shift+S", "⌥⇧S"), run: () => void start(void 0, { s: s15, dir: "col" }) },
+      // Of the tab it is on, which a menu on the tab strip has only just shown.
+      ...leaves(((_a2 = tabOf(layout, s15)) == null ? void 0 : _a2.root) ?? { s: s15 }).length > 1 ? [{ label: "Move to its own tab", icon: /* @__PURE__ */ jsx(Plus, {}), run: () => change((l2) => add(remove(l2, s15), s15)) }] : [],
+      { label: "Open in a window", icon: /* @__PURE__ */ jsx(SquareArrowOutUpRight, {}), run: () => popOut(s15) },
+      { label: "Rename", icon: /* @__PURE__ */ jsx(Pencil, {}), run: () => {
+        var _a3;
+        return setRenaming((_a3 = tabOf(layout, s15)) == null ? void 0 : _a3.id);
+      } },
+      "line",
+      { label: "Close", icon: /* @__PURE__ */ jsx(X$2, {}), hint: keyLabel("Alt+Shift+W", "⌥⇧W"), run: () => close(s15) }
+    ];
+  };
   const newMenu = (el2) => {
     const r8 = el2.getBoundingClientRect();
     setMenu({
