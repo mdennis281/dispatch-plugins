@@ -69,6 +69,9 @@ describe("routes", () => {
     expect(await post("/prefs", { fontSize: 15 })).toMatchObject({ status: 200 });
     expect(t.ctx.settings.get()).toMatchObject({ fontSize: 15 });
     expect(await post("/prefs", { fontSize: 900 })).toMatchObject({ status: 400 });
+    expect(await post("/prefs", { fontSize: 16, customShell: "evil" })).toMatchObject({ status: 403 });
+    expect(t.ctx.settings.get()).toMatchObject({ fontSize: 15 });
+    expect(t.ctx.settings.get()).not.toMatchObject({ customShell: "evil" });
   });
 
   it("says on the page that this platform has no build, and stays up", async () => {

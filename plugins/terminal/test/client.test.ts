@@ -247,6 +247,20 @@ describe("Link", () => {
     t.link.close();
   });
 
+  it("takes the same preferences again for no change", async () => {
+    const t = rig();
+    const before = t.link.state.get().prefs;
+    t.link.open();
+    await until("a stream", () => t.streams.length === 1);
+    const hello = t.hello("s") as Extract<Frame, { t: "hello" }>;
+    t.streams[0]!.send(hello);
+    await until("the list", () => t.link.state.get().ready);
+    expect(t.link.state.get().prefs).toBe(before);
+    t.streams[0]!.send({ t: "prefs", prefs: { ...before, fontSize: 20 }, host: hello.host });
+    await until("the change", () => t.link.state.get().prefs.fontSize === 20);
+    t.link.close();
+  });
+
   it("asks for the whole screen when output is missing", async () => {
     const t = rig();
     t.link.attach("s", t.viewer);

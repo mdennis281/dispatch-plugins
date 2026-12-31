@@ -30,6 +30,8 @@ const LOG_CHARS = 512 * 1024;
  */
 const PAUSE_AT = 1024 * 1024;
 const RESUME_AT = 256 * 1024;
+/** A sequence longer than this is not carried over in a snapshot. */
+const PARTIAL_CHARS = 64 * 1024;
 /** A shell that ends sooner than this never worked, so its last words stay on screen whatever its code. */
 const TOO_SOON_MS = 1500;
 /** After a hang-up, how long a shell on macOS or Linux gets before it is killed. */
@@ -75,6 +77,8 @@ export class Session {
   private unparsed = 0;
   /** An escape sequence of which only the start has been printed so far. */
   private partial = "";
+  /** A screen as of an offset before this is not to be built on: it was cleared since. */
+  clearedAt = 0;
   private paused = false;
   private startedAt = 0;
   private closed = false;
@@ -166,13 +170,23 @@ export class Session {
     }
     this.screen.write(data, () => {
       this.unparsed -= data.length;
-      this.partial = coreOf(this.screen)._inputHandler._parser.currentState === GROUND ? "" : fromLastStart(this.partial + data);
+      this.follow(data);
       if (this.paused && this.unparsed < RESUME_AT) {
         this.paused = false;
         this.pty?.resume();
       }
     });
     this.opts.events.output(this);
+  }
+
+  /** Keeps `partial` up to date, once `data` has been parsed. */
+  private follow(data: string): void {
+    if (coreOf(this.screen)._inputHandler._parser.currentState === GROUND) return void (this.partial = "");
+    const start = lastStart(data);
+    if (start >= 0) this.partial = data.slice(start);
+    else if (this.partial) this.partial += data;
+    // A string nobody ended takes in everything after it. Once given up it stays so until another starts.
+    if (this.partial.length > PARTIAL_CHARS) this.partial = "";
   }
 
   /** The screen as of now: what was printed up to here, and nothing after. */
@@ -223,6 +237,9 @@ export class Session {
   /** Forget the scrollback and all but the prompt's line, here as in every view. */
   clear(): void {
     this.screen.write("", () => this.screen.clear());
+    // One character that shows nothing, so that a page that had everything until now is behind as well.
+    this.log.push("\0");
+    this.clearedAt = this.log.end;
     // ConPTY keeps a screen of its own and would draw the old one again at the next resize.
     if (process.platform === "win32") this.pty?.clear();
   }
@@ -294,11 +311,11 @@ const coreOf = (screen: Terminal) => (screen as unknown as { _core: Core })._cor
 /** The parser's state between sequences. */
 const GROUND = 0;
 
-/** From the last character that starts a sequence, ESC or its one-character forms. Each of them ends the one before. */
-function fromLastStart(data: string): string {
+/** Where the last sequence in it starts, with ESC or a one-character form, or -1. Each of them ends the one before. */
+function lastStart(data: string): number {
   let i = data.length - 1;
-  while (i > 0 && !"\x1b\x90\x98\x9b\x9d\x9e\x9f".includes(data[i]!)) i--;
-  return data.slice(Math.max(i, 0));
+  while (i >= 0 && !"\x1b\x90\x98\x9b\x9d\x9e\x9f".includes(data[i]!)) i--;
+  return i;
 }
 
 /** The state a program relies on that the serializer leaves out. To be written after what it made. */

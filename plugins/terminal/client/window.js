@@ -7468,6 +7468,12 @@ class Link {
       abort.abort();
     }
   }
+  /** The object there is, when nothing in it changed: a new one has every terminal drawn afresh. */
+  same(next) {
+    const { prefs } = this.state.get();
+    const keys = Object.keys({ ...prefs, ...next });
+    return keys.every((k3) => prefs[k3] === next[k3]) ? prefs : next;
+  }
   take(frame) {
     var _a2, _b2, _c3;
     const { state } = this;
@@ -7476,13 +7482,13 @@ class Link {
         this.view = frame.view;
         const sessions = Object.fromEntries(frame.sessions.map((s15) => [s15.id, s15]));
         for (const s15 of this.offsets.keys()) if (!sessions[s15]) this.offsets.delete(s15);
-        state.set({ status: "live", problem: void 0, ready: true, sessions, prefs: frame.prefs, host: frame.host });
+        state.set({ status: "live", problem: void 0, ready: true, sessions, prefs: this.same(frame.prefs), host: frame.host });
         for (const s15 of this.viewers.keys()) if (!this.attached.has(s15)) this.tellAttach(s15);
         for (const s15 of this.attached) if (!this.viewers.has(s15)) this.tellDetach(s15);
         return;
       }
       case "prefs":
-        return state.set({ prefs: frame.prefs, host: frame.host });
+        return state.set({ prefs: this.same(frame.prefs), host: frame.host });
       case "info":
         return state.set((st2) => ({ sessions: { ...st2.sessions, [frame.session.id]: frame.session } }));
       case "gone":
@@ -21496,6 +21502,8 @@ class TermView {
     __publicField(this, "detach");
     __publicField(this, "unwritten", 0);
     __publicField(this, "waiting");
+    /** On the page since a moment ago, and not told yet what size the terminal is. */
+    __publicField(this, "arriving", false);
     /** The first screen after opening is not news. */
     __publicField(this, "settled", false);
     __publicField(this, "prefs");
@@ -21580,6 +21588,7 @@ class TermView {
     }
     this.observer = new ResizeObserver(() => this.fitSoon());
     this.observer.observe(box);
+    this.arriving = true;
     this.detach = this.link.attach(this.id, this);
     this.fit();
   }
@@ -21605,6 +21614,7 @@ class TermView {
     this.term.focus();
   }
   apply(prefs) {
+    const { fontSize, fontFamily } = this.prefs;
     this.prefs = prefs;
     const scheme = schemeFor(prefs.scheme);
     Object.assign(this.term.options, {
@@ -21617,7 +21627,7 @@ class TermView {
       // Programs choose their colours for a dark screen; on a light one yellow is unreadable.
       minimumContrastRatio: isLight(scheme.background) ? 4.5 : 1
     });
-    this.fitSoon();
+    if (prefs.fontSize !== fontSize || prefs.fontFamily !== fontFamily) this.fitSoon();
   }
   /* --------------------------------------------------------------- size */
   fitSoon() {
@@ -21638,6 +21648,7 @@ class TermView {
     if (size.cols !== this.term.cols || size.rows !== this.term.rows) this.link.resize(this.id, size.cols, size.rows);
   }
   resized(cols, rows) {
+    this.arriving = false;
     resizeInTurn(this.term, cols, rows, () => {
       if (!this.settled) return;
       this.flash.set({ size: `${cols} × ${rows}` });
@@ -21647,13 +21658,15 @@ class TermView {
   }
   /* ------------------------------------------------------------- output */
   snapshot(data, cols, rows) {
+    const { arriving } = this;
     resetInTurn(this.term, cols, rows);
     const wait = this.output(data);
-    this.term.write("", () => this.fit());
+    if (arriving) this.term.write("", () => this.fit());
     setTimeout(() => this.settled = true, 500);
     return wait;
   }
   output(data) {
+    this.arriving = false;
     this.unwritten += data.length;
     this.term.write(data, () => {
       var _a2;
@@ -21919,7 +21932,7 @@ const focusButton = (around) => {
   var _a2;
   return (_a2 = around == null ? void 0 : around.querySelector("button")) == null ? void 0 : _a2.focus();
 };
-function Pane({ session: session2, focused, grab, onFocus, onCommand, extra }) {
+function Pane({ session: session2, focused, grab, staying, onFocus, onCommand, extra }) {
   const env2 = useEnv();
   const { link, ui: ui4 } = env2;
   const view = env2.view(session2);
@@ -21953,8 +21966,8 @@ function Pane({ session: session2, focused, grab, onFocus, onCommand, extra }) {
     };
   }, [view, link, session2, env2]);
   reactExports.useEffect(() => {
-    if (focused) view.focus();
-  }, [view, focused, grab]);
+    if (focused && !(staying == null ? void 0 : staying.current)) view.focus();
+  }, [view, focused, grab, staying]);
   const answer = (ok) => {
     paste == null ? void 0 : paste.answer(ok);
     setPaste(void 0);

@@ -88,11 +88,16 @@ export function TerminalPage({ project, store, ui }: PageProps) {
   /** Every change starts from what is on screen, not from what was stored before the sessions were known. */
   const now = useRef(layout);
   now.current = layout;
-  const change = (fn: (l: L.Layout) => L.Layout) => {
+  /** A change made with the keyboard outside the terminals leaves it there: the next arrow would go to a shell. */
+  const staying = useRef(false);
+  const change = (fn: (l: L.Layout) => L.Layout, stay = false) => {
     now.current = fn(now.current);
     store.set({ layout: now.current });
-    setGrab((n) => n + 1);
+    staying.current = stay;
+    if (!stay) setGrab((n) => n + 1);
   };
+  // After the panes' effects, which run first.
+  useEffect(() => void (staying.current = false));
 
   const tab = L.activeTab(layout);
   const active = tab?.active;
@@ -187,6 +192,7 @@ export function TerminalPage({ project, store, ui }: PageProps) {
           session={s}
           focused={s === active}
           grab={grab}
+          staying={staying}
           onFocus={() => {
             if (now.current.tabs.find((t) => t.id === tabId)?.active !== s) change((l) => L.focus(l, s));
           }}
@@ -196,7 +202,7 @@ export function TerminalPage({ project, store, ui }: PageProps) {
       );
     }
     return (
-      <Split key={path} dir={node.dir} ratio={node.ratio} onRatio={(r) => change((l) => L.setRatio(l, tabId, path, r))}>
+      <Split key={path} dir={node.dir} ratio={node.ratio} onRatio={(r) => change((l) => L.setRatio(l, tabId, path, r), true)}>
         {draw(node.a, tabId, `${path}a`)}
         {draw(node.b, tabId, `${path}b`)}
       </Split>
@@ -215,7 +221,7 @@ export function TerminalPage({ project, store, ui }: PageProps) {
             link={link}
             renaming={renaming}
             onRename={setRenaming}
-            onShow={(id) => change((l) => ({ ...l, active: id }))}
+            onShow={(id, stay) => change((l) => ({ ...l, active: id }), stay)}
             onMove={(id, to) => change((l) => L.moveTab(l, id, to))}
             onClose={(t) => L.leaves(t.root).forEach(close)}
             onMenu={(at, t) => setMenu({ at, parts: paneParts(t.active).slice(1) })}
@@ -298,7 +304,8 @@ interface TabsProps {
   link: ReturnType<typeof useEnv>["link"];
   renaming?: string;
   onRename(id: string | undefined): void;
-  onShow(id: string): void;
+  /** `stay` leaves the keyboard on the tabs. */
+  onShow(id: string, stay?: boolean): void;
   onMove(id: string, to: number): void;
   onClose(tab: L.Tab): void;
   onMenu(at: { x: number; y: number }, tab: L.Tab): void;
@@ -337,6 +344,7 @@ function Tabs({ layout, sessions, out, link, renaming, onRename, onShow, onMove,
             aria-selected={selected}
             tabIndex={selected ? 0 : -1}
             className="dt-tab"
+            data-tab={t.id}
             data-dragged={dragged === t.id}
             data-ended={s.status === "exited"}
             title={`${title}\n${s.shellLabel} in ${s.cwd}`}
@@ -366,8 +374,11 @@ function Tabs({ layout, sessions, out, link, renaming, onRename, onShow, onMove,
               if (e.key === "Enter" || e.key === " ") onShow(t.id);
               else if (e.key === "F2") onRename(t.id);
               else if (e.key === "Delete") onClose(t);
-              else if (layout.tabs[to]) onShow(layout.tabs[to].id);
-              else return;
+              else if (layout.tabs[to]) {
+                const { id } = layout.tabs[to];
+                onShow(id, true);
+                [...strip.current!.querySelectorAll<HTMLElement>("[data-tab]")].find((el) => el.dataset.tab === id)?.focus();
+              } else return;
               e.preventDefault();
             }}
           >
@@ -379,6 +390,11 @@ function Tabs({ layout, sessions, out, link, renaming, onRename, onShow, onMove,
                 defaultValue={s.name ?? ""}
                 placeholder={titleOf({ ...s, name: undefined })}
                 onFocus={(e) => e.target.select()}
+                // The mouse in here is for the text. The tab would show its terminal, open its menu, or close.
+                onClick={(e) => e.stopPropagation()}
+                onDoubleClick={(e) => e.stopPropagation()}
+                onAuxClick={(e) => e.stopPropagation()}
+                onContextMenu={(e) => e.stopPropagation()}
                 onBlur={(e) => {
                   onRename(undefined);
                   if (e.target.value.trim() !== (s.name ?? "")) link.rename(s.id, e.target.value.trim());

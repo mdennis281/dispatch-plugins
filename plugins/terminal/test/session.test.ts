@@ -99,6 +99,12 @@ describe("Session", () => {
     // In more pieces than two.
     for (const piece of ["\x1b[3", "8;5", ";1"]) pty.last().print(piece);
     expect((await session.snapshot()).data.endsWith("\x1b[38;5;1")).toBe(true);
+    // A string nobody ends is given up, and what follows is not taken for the start of one.
+    pty.last().print("\x1bPq");
+    for (let i = 0; i < 20; i++) pty.last().print("#".repeat(5000));
+    expect((await session.snapshot()).data).not.toContain("#");
+    pty.last().print("\x1b[1");
+    expect((await session.snapshot()).data.endsWith("\x1b[1")).toBe(true);
   });
 
   it("answers a program's questions itself, once, and in the page's colours", async () => {

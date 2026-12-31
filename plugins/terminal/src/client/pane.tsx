@@ -16,6 +16,8 @@ export interface PaneProps {
   focused: boolean;
   /** Take the keyboard when it appears, and each time this changes. */
   grab?: unknown;
+  /** True while a change is drawn that is to leave the keyboard where it is. */
+  staying?: { readonly current: boolean };
   onFocus?(): void;
   onCommand(c: Command): void;
   /** What the menu offers besides what every terminal can do. */
@@ -29,7 +31,7 @@ export interface PaneProps {
  */
 const focusButton = (around: HTMLElement | null) => around?.querySelector("button")?.focus();
 
-export function Pane({ session, focused, grab, onFocus, onCommand, extra }: PaneProps) {
+export function Pane({ session, focused, grab, staying, onFocus, onCommand, extra }: PaneProps) {
   const env = useEnv();
   const { link, ui } = env;
   const view = env.view(session);
@@ -64,8 +66,8 @@ export function Pane({ session, focused, grab, onFocus, onCommand, extra }: Pane
   }, [view, link, session, env]);
 
   useEffect(() => {
-    if (focused) view.focus();
-  }, [view, focused, grab]);
+    if (focused && !staying?.current) view.focus();
+  }, [view, focused, grab, staying]);
 
   const answer = (ok: boolean) => {
     paste?.answer(ok);

@@ -73,8 +73,9 @@ class View {
 `);
   }
   attach({ s, from }) {
-    const info = this.find(s)?.info;
-    const fits = from && info && from.cols === info.cols && from.rows === info.rows;
+    const session = this.find(s);
+    const info = session?.info;
+    const fits = from && session && info && from.cols === info.cols && from.rows === info.rows && from.n >= session.clearedAt;
     this.cursors.set(s, fits ? from.n : -1);
     this.pump(s);
   }
@@ -100,6 +101,10 @@ class View {
     const { data, offset, cols, rows } = await session.snapshot();
     this.snapping.delete(s);
     if (!this.cursors.has(s)) return;
+    if (offset < session.clearedAt) {
+      this.cursors.set(s, -1);
+      return this.pump(s);
+    }
     this.cursors.set(s, offset);
     this.send({ t: "snap", s, cols, rows, d: data, n: offset });
     if (cols !== session.info.cols || rows !== session.info.rows) this.resized(session);
@@ -5616,6 +5621,7 @@ class OutputLog {
 const LOG_CHARS = 512 * 1024;
 const PAUSE_AT = 1024 * 1024;
 const RESUME_AT = 256 * 1024;
+const PARTIAL_CHARS = 64 * 1024;
 const TOO_SOON_MS = 1500;
 const KILL_GRACE_MS = 2e3;
 class Session {
@@ -5661,6 +5667,8 @@ class Session {
   unparsed = 0;
   /** An escape sequence of which only the start has been printed so far. */
   partial = "";
+  /** A screen as of an offset before this is not to be built on: it was cleared since. */
+  clearedAt = 0;
   paused = false;
   startedAt = 0;
   closed = false;
@@ -5711,13 +5719,21 @@ class Session {
     }
     this.screen.write(data, () => {
       this.unparsed -= data.length;
-      this.partial = coreOf(this.screen)._inputHandler._parser.currentState === GROUND ? "" : fromLastStart(this.partial + data);
+      this.follow(data);
       if (this.paused && this.unparsed < RESUME_AT) {
         this.paused = false;
         this.pty?.resume();
       }
     });
     this.opts.events.output(this);
+  }
+  /** Keeps `partial` up to date, once `data` has been parsed. */
+  follow(data) {
+    if (coreOf(this.screen)._inputHandler._parser.currentState === GROUND) return void (this.partial = "");
+    const start = lastStart(data);
+    if (start >= 0) this.partial = data.slice(start);
+    else if (this.partial) this.partial += data;
+    if (this.partial.length > PARTIAL_CHARS) this.partial = "";
   }
   /** The screen as of now: what was printed up to here, and nothing after. */
   snapshot() {
@@ -5764,6 +5780,8 @@ class Session {
   /** Forget the scrollback and all but the prompt's line, here as in every view. */
   clear() {
     this.screen.write("", () => this.screen.clear());
+    this.log.push("\0");
+    this.clearedAt = this.log.end;
     if (process.platform === "win32") this.pty?.clear();
   }
   restart() {
@@ -5813,10 +5831,10 @@ class Session {
 }
 const coreOf = (screen) => screen._core;
 const GROUND = 0;
-function fromLastStart(data) {
+function lastStart(data) {
   let i = data.length - 1;
-  while (i > 0 && !"\x1B".includes(data[i])) i--;
-  return data.slice(Math.max(i, 0));
+  while (i >= 0 && !"\x1B".includes(data[i])) i--;
+  return i;
 }
 function unserialized(screen) {
   const { coreService, coreMouseService, buffer } = coreOf(screen);
@@ -5949,6 +5967,16 @@ function pickShell(shells, ...ids) {
 const MAX_SESSIONS = 40;
 const SHELLS_FOR_MS = 6e4;
 const MAX_INPUT = 1024 * 1024;
+const PAGE_PREFS = [
+  "defaultShell",
+  "scheme",
+  "fontSize",
+  "cursorStyle",
+  "cursorBlink",
+  "copyOnSelect",
+  "rightClick",
+  "confirmPaste"
+];
 class Refused extends Error {
   constructor(status, message) {
     super(message);
@@ -6108,6 +6136,8 @@ function activateWith(ctx, load) {
     r5.post(
       "/prefs",
       json(async (body) => {
+        const other = Object.keys(body).find((k3) => !PAGE_PREFS.includes(k3));
+        if (other) throw new Refused(403, `${other} is changed under Settings → Plugins → Terminal`);
         await ctx.settings.set(body).catch((err) => {
           throw new Refused(400, err instanceof Error ? err.message : String(err));
         });

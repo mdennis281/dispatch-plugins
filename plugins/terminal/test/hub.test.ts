@@ -82,6 +82,30 @@ describe("Hub", () => {
     hub.dispose();
   });
 
+  it("clears a page that had the terminal off screen, and one whose snapshot was under way", async () => {
+    const { hub, start } = rig();
+    const { s, pty } = start();
+    pty.print("old\r\n".repeat(20));
+    const n = s.log.end;
+    const p = page();
+    await hub.open(p.sink, [{ s: "s1" }]);
+    hub.clear(s);
+    const away = page();
+    await hub.open(away.sink, [{ s: "s1", from: { n, ...size } }]);
+    for (const { of } of [p, away]) {
+      await until("the screen", () => of("snap").length > 0);
+      expect(of("snap").map((f) => f.d).join("")).not.toContain("old");
+      expect(of("o")).toEqual([]);
+    }
+    // From after it, only what is new.
+    const back = page();
+    const { n: seen } = away.of("snap")[0]!;
+    pty.print("new");
+    await hub.open(back.sink, [{ s: "s1", from: { n: seen, ...size } }]);
+    expect(back.text()).toBe("new");
+    hub.dispose();
+  });
+
   it("queues nothing for a page that does not read, and catches it up when it does", async () => {
     const { hub, start } = rig();
     const { pty } = start();

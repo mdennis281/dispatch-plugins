@@ -197,6 +197,12 @@ class Link {
       abort.abort();
     }
   }
+  /** The object there is, when nothing in it changed: a new one has every terminal drawn afresh. */
+  same(next) {
+    const { prefs } = this.state.get();
+    const keys = Object.keys({ ...prefs, ...next });
+    return keys.every((k3) => prefs[k3] === next[k3]) ? prefs : next;
+  }
   take(frame) {
     var _a2, _b2, _c3;
     const { state } = this;
@@ -205,13 +211,13 @@ class Link {
         this.view = frame.view;
         const sessions = Object.fromEntries(frame.sessions.map((s15) => [s15.id, s15]));
         for (const s15 of this.offsets.keys()) if (!sessions[s15]) this.offsets.delete(s15);
-        state.set({ status: "live", problem: void 0, ready: true, sessions, prefs: frame.prefs, host: frame.host });
+        state.set({ status: "live", problem: void 0, ready: true, sessions, prefs: this.same(frame.prefs), host: frame.host });
         for (const s15 of this.viewers.keys()) if (!this.attached.has(s15)) this.tellAttach(s15);
         for (const s15 of this.attached) if (!this.viewers.has(s15)) this.tellDetach(s15);
         return;
       }
       case "prefs":
-        return state.set({ prefs: frame.prefs, host: frame.host });
+        return state.set({ prefs: this.same(frame.prefs), host: frame.host });
       case "info":
         return state.set((st2) => ({ sessions: { ...st2.sessions, [frame.session.id]: frame.session } }));
       case "gone":
@@ -14260,6 +14266,8 @@ class TermView {
     __publicField(this, "detach");
     __publicField(this, "unwritten", 0);
     __publicField(this, "waiting");
+    /** On the page since a moment ago, and not told yet what size the terminal is. */
+    __publicField(this, "arriving", false);
     /** The first screen after opening is not news. */
     __publicField(this, "settled", false);
     __publicField(this, "prefs");
@@ -14344,6 +14352,7 @@ class TermView {
     }
     this.observer = new ResizeObserver(() => this.fitSoon());
     this.observer.observe(box);
+    this.arriving = true;
     this.detach = this.link.attach(this.id, this);
     this.fit();
   }
@@ -14369,6 +14378,7 @@ class TermView {
     this.term.focus();
   }
   apply(prefs) {
+    const { fontSize, fontFamily } = this.prefs;
     this.prefs = prefs;
     const scheme = schemeFor(prefs.scheme);
     Object.assign(this.term.options, {
@@ -14381,7 +14391,7 @@ class TermView {
       // Programs choose their colours for a dark screen; on a light one yellow is unreadable.
       minimumContrastRatio: isLight(scheme.background) ? 4.5 : 1
     });
-    this.fitSoon();
+    if (prefs.fontSize !== fontSize || prefs.fontFamily !== fontFamily) this.fitSoon();
   }
   /* --------------------------------------------------------------- size */
   fitSoon() {
@@ -14402,6 +14412,7 @@ class TermView {
     if (size.cols !== this.term.cols || size.rows !== this.term.rows) this.link.resize(this.id, size.cols, size.rows);
   }
   resized(cols, rows) {
+    this.arriving = false;
     resizeInTurn(this.term, cols, rows, () => {
       if (!this.settled) return;
       this.flash.set({ size: `${cols} × ${rows}` });
@@ -14411,13 +14422,15 @@ class TermView {
   }
   /* ------------------------------------------------------------- output */
   snapshot(data, cols, rows) {
+    const { arriving } = this;
     resetInTurn(this.term, cols, rows);
     const wait = this.output(data);
-    this.term.write("", () => this.fit());
+    if (arriving) this.term.write("", () => this.fit());
     setTimeout(() => this.settled = true, 500);
     return wait;
   }
   output(data) {
+    this.arriving = false;
     this.unwritten += data.length;
     this.term.write(data, () => {
       var _a2;
@@ -14778,7 +14791,7 @@ const focusButton = (around) => {
   var _a2;
   return (_a2 = around == null ? void 0 : around.querySelector("button")) == null ? void 0 : _a2.focus();
 };
-function Pane({ session, focused, grab, onFocus, onCommand, extra }) {
+function Pane({ session, focused, grab, staying, onFocus, onCommand, extra }) {
   const env = useEnv();
   const { link, ui: ui3 } = env;
   const view = env.view(session);
@@ -14812,8 +14825,8 @@ function Pane({ session, focused, grab, onFocus, onCommand, extra }) {
     };
   }, [view, link, session, env]);
   useEffect(() => {
-    if (focused) view.focus();
-  }, [view, focused, grab]);
+    if (focused && !(staying == null ? void 0 : staying.current)) view.focus();
+  }, [view, focused, grab, staying]);
   const answer = (ok) => {
     paste == null ? void 0 : paste.answer(ok);
     setPaste(void 0);
@@ -15177,11 +15190,14 @@ function TerminalPage({ project, store, ui: ui3 }) {
   }, [ready, saved, mine, making]);
   const now = useRef(layout);
   now.current = layout;
-  const change = (fn2) => {
+  const staying = useRef(false);
+  const change = (fn2, stay = false) => {
     now.current = fn2(now.current);
     store.set({ layout: now.current });
-    setGrab((n) => n + 1);
+    staying.current = stay;
+    if (!stay) setGrab((n) => n + 1);
   };
+  useEffect(() => void (staying.current = false));
   const tab = activeTab(layout);
   const active = tab == null ? void 0 : tab.active;
   const start = async (shell, beside) => {
@@ -15271,6 +15287,7 @@ function TerminalPage({ project, store, ui: ui3 }) {
           session: s15,
           focused: s15 === active,
           grab,
+          staying,
           onFocus: () => {
             var _a2;
             if (((_a2 = now.current.tabs.find((t) => t.id === tabId)) == null ? void 0 : _a2.active) !== s15) change((l2) => focus(l2, s15));
@@ -15281,7 +15298,7 @@ function TerminalPage({ project, store, ui: ui3 }) {
         s15
       );
     }
-    return /* @__PURE__ */ jsxs(Split, { dir: node.dir, ratio: node.ratio, onRatio: (r8) => change((l2) => setRatio(l2, tabId, path, r8)), children: [
+    return /* @__PURE__ */ jsxs(Split, { dir: node.dir, ratio: node.ratio, onRatio: (r8) => change((l2) => setRatio(l2, tabId, path, r8), true), children: [
       draw(node.a, tabId, `${path}a`),
       draw(node.b, tabId, `${path}b`)
     ] }, path);
@@ -15298,7 +15315,7 @@ function TerminalPage({ project, store, ui: ui3 }) {
           link,
           renaming,
           onRename: setRenaming,
-          onShow: (id) => change((l2) => ({ ...l2, active: id })),
+          onShow: (id, stay) => change((l2) => ({ ...l2, active: id }), stay),
           onMove: (id, to) => change((l2) => moveTab(l2, id, to)),
           onClose: (t) => leaves(t.root).forEach(close),
           onMenu: (at2, t) => setMenu({ at: at2, parts: paneParts(t.active).slice(1) })
@@ -15392,6 +15409,7 @@ function Tabs({ layout, sessions, out, link, renaming, onRename, onShow, onMove,
             "aria-selected": selected,
             tabIndex: selected ? 0 : -1,
             className: "dt-tab",
+            "data-tab": t.id,
             "data-dragged": dragged === t.id,
             "data-ended": s15.status === "exited",
             title: `${title}
@@ -15417,13 +15435,17 @@ ${s15.shellLabel} in ${s15.cwd}`,
               onMenu({ x: e.clientX, y: e.clientY }, t);
             },
             onKeyDown: (e) => {
+              var _a2;
               if (e.target !== e.currentTarget) return;
               const to = e.key === "ArrowRight" ? i8 + 1 : e.key === "ArrowLeft" ? i8 - 1 : -1;
               if (e.key === "Enter" || e.key === " ") onShow(t.id);
               else if (e.key === "F2") onRename(t.id);
               else if (e.key === "Delete") onClose(t);
-              else if (layout.tabs[to]) onShow(layout.tabs[to].id);
-              else return;
+              else if (layout.tabs[to]) {
+                const { id } = layout.tabs[to];
+                onShow(id, true);
+                (_a2 = [...strip.current.querySelectorAll("[data-tab]")].find((el2) => el2.dataset.tab === id)) == null ? void 0 : _a2.focus();
+              } else return;
               e.preventDefault();
             },
             children: [
@@ -15436,6 +15458,10 @@ ${s15.shellLabel} in ${s15.cwd}`,
                   defaultValue: s15.name ?? "",
                   placeholder: titleOf({ ...s15, name: void 0 }),
                   onFocus: (e) => e.target.select(),
+                  onClick: (e) => e.stopPropagation(),
+                  onDoubleClick: (e) => e.stopPropagation(),
+                  onAuxClick: (e) => e.stopPropagation(),
+                  onContextMenu: (e) => e.stopPropagation(),
                   onBlur: (e) => {
                     onRename(void 0);
                     if (e.target.value.trim() !== (s15.name ?? "")) link.rename(s15.id, e.target.value.trim());

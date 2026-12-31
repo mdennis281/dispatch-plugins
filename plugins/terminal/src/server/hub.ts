@@ -59,10 +59,11 @@ class View {
   }
 
   attach({ s, from }: Attach): void {
-    const info = this.find(s)?.info;
+    const session = this.find(s);
+    const info = session?.info;
     // Resized while the page was away, it was never told, and what it missed was laid out
-    // for a size it does not have.
-    const fits = from && info && from.cols === info.cols && from.rows === info.rows;
+    // for a size it does not have. Cleared while it was away, it has what is gone here.
+    const fits = from && session && info && from.cols === info.cols && from.rows === info.rows && from.n >= session.clearedAt;
     this.cursors.set(s, fits ? from.n : -1);
     this.pump(s);
   }
@@ -92,6 +93,11 @@ class View {
     const { data, offset, cols, rows } = await session.snapshot();
     this.snapping.delete(s);
     if (!this.cursors.has(s)) return;
+    if (offset < session.clearedAt) {
+      // Cleared while it was being taken.
+      this.cursors.set(s, -1);
+      return this.pump(s);
+    }
     this.cursors.set(s, offset);
     this.send({ t: "snap", s, cols, rows, d: data, n: offset });
     // Resized while it was being taken; `resized` left that to us.

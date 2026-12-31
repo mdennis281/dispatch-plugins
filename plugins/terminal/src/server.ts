@@ -28,6 +28,14 @@ const SHELLS_FOR_MS = 60_000;
 /** The page sends big pastes in pieces of 64 K; this is only what a request may not exceed. */
 const MAX_INPUT = 1024 * 1024;
 
+/**
+ * What the page's own dialogs change. The rest stay with Dispatch's settings,
+ * which are the owner's: `customShell` is a command everybody's terminals run.
+ */
+const PAGE_PREFS: ReadonlyArray<keyof Prefs> = [
+  "defaultShell", "scheme", "fontSize", "cursorStyle", "cursorBlink", "copyOnSelect", "rightClick", "confirmPaste",
+];
+
 type Body = Record<string, unknown>;
 
 class Refused extends Error {
@@ -214,6 +222,8 @@ export function activateWith(ctx: PluginContext, load: () => PtyModule): void {
     r.post(
       "/prefs",
       json(async (body) => {
+        const other = Object.keys(body).find((k) => !(PAGE_PREFS as readonly string[]).includes(k));
+        if (other) throw new Refused(403, `${other} is changed under Settings → Plugins → Terminal`);
         // The schema is what checks it, and says what is wrong.
         await ctx.settings.set!(body).catch((err: unknown) => {
           throw new Refused(400, err instanceof Error ? err.message : String(err));

@@ -167,6 +167,13 @@ export class Link {
     }
   }
 
+  /** The object there is, when nothing in it changed: a new one has every terminal drawn afresh. */
+  private same(next: Prefs): Prefs {
+    const { prefs } = this.state.get();
+    const keys = Object.keys({ ...prefs, ...next }) as Array<keyof Prefs>;
+    return keys.every((k) => prefs[k] === next[k]) ? prefs : next;
+  }
+
   private take(frame: Frame): void | Promise<void> {
     const { state } = this;
     switch (frame.t) {
@@ -174,14 +181,14 @@ export class Link {
         this.view = frame.view;
         const sessions = Object.fromEntries(frame.sessions.map((s) => [s.id, s]));
         for (const s of this.offsets.keys()) if (!sessions[s]) this.offsets.delete(s);
-        state.set({ status: "live", problem: undefined, ready: true, sessions, prefs: frame.prefs, host: frame.host });
+        state.set({ status: "live", problem: undefined, ready: true, sessions, prefs: this.same(frame.prefs), host: frame.host });
         // Asked for, or given up, while this stream was being opened.
         for (const s of this.viewers.keys()) if (!this.attached.has(s)) this.tellAttach(s);
         for (const s of this.attached) if (!this.viewers.has(s)) this.tellDetach(s);
         return;
       }
       case "prefs":
-        return state.set({ prefs: frame.prefs, host: frame.host });
+        return state.set({ prefs: this.same(frame.prefs), host: frame.host });
       case "info":
         return state.set((st) => ({ sessions: { ...st.sessions, [frame.session.id]: frame.session } }));
       case "gone":

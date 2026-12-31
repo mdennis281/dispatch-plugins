@@ -53,6 +53,8 @@ export class TermView implements Viewer {
   private detach: (() => void) | undefined;
   private unwritten = 0;
   private waiting: (() => void) | undefined;
+  /** On the page since a moment ago, and not told yet what size the terminal is. */
+  private arriving = false;
   /** The first screen after opening is not news. */
   private settled = false;
   private prefs: Prefs;
@@ -146,6 +148,7 @@ export class TermView implements Viewer {
     }
     this.observer = new ResizeObserver(() => this.fitSoon());
     this.observer.observe(box);
+    this.arriving = true;
     this.detach = this.link.attach(this.id, this);
     this.fit();
   }
@@ -173,6 +176,7 @@ export class TermView implements Viewer {
   }
 
   apply(prefs: Prefs): void {
+    const { fontSize, fontFamily } = this.prefs;
     this.prefs = prefs;
     const scheme = schemeFor(prefs.scheme);
     Object.assign(this.term.options, {
@@ -185,7 +189,8 @@ export class TermView implements Viewer {
       // Programs choose their colours for a dark screen; on a light one yellow is unreadable.
       minimumContrastRatio: isLight(scheme.background) ? 4.5 : 1,
     });
-    this.fitSoon();
+    // Only then: asking for a size takes it from the page that was used last.
+    if (prefs.fontSize !== fontSize || prefs.fontFamily !== fontFamily) this.fitSoon();
   }
 
   /* --------------------------------------------------------------- size */
@@ -209,6 +214,7 @@ export class TermView implements Viewer {
   }
 
   resized(cols: number, rows: number): void {
+    this.arriving = false;
     resizeInTurn(this.term, cols, rows, () => {
       if (!this.settled) return;
       this.flash.set({ size: `${cols} × ${rows}` });
@@ -220,15 +226,18 @@ export class TermView implements Viewer {
   /* ------------------------------------------------------------- output */
 
   snapshot(data: string, cols: number, rows: number): void | Promise<void> {
+    const { arriving } = this;
     resetInTurn(this.term, cols, rows);
     const wait = this.output(data);
-    // Once it has that size, or it would be compared with the one before.
-    this.term.write("", () => this.fit());
+    // Once it has that size, or it would be compared with the one before. Not for a snapshot that
+    // comes later: this page may be idle, and the terminal in use on another at its size.
+    if (arriving) this.term.write("", () => this.fit());
     setTimeout(() => (this.settled = true), 500);
     return wait;
   }
 
   output(data: string): void | Promise<void> {
+    this.arriving = false;
     this.unwritten += data.length;
     this.term.write(data, () => {
       this.unwritten -= data.length;
