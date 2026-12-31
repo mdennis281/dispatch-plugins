@@ -141,6 +141,28 @@ describe("Hub", () => {
     hub.dispose();
   });
 
+  it("rings once a second at most, and not at all for a page that is behind", async () => {
+    const { hub, start } = rig();
+    const { s, pty } = start();
+    const [on, off, slow] = [page(), page(), page()];
+    await hub.open(on.sink, [{ s: "s1" }]);
+    await hub.open(off.sink, []);
+    await hub.open(slow.sink, [{ s: "s1" }]);
+    await until("the screens", () => on.of("snap").length === 1 && slow.of("snap").length === 1);
+    slow.sink.writableLength = 50_000_000;
+    pty.print("\x07".repeat(20_000));
+    await s.snapshot();
+    expect(on.of("bell")).toHaveLength(1);
+    expect(off.of("act").filter((f) => f.bell)).toHaveLength(1);
+    expect(slow.of("bell")).toEqual([]);
+    // Off the screen a moment later, the next one is marked on its tab.
+    hub.view((on.frames[0] as Extract<Frame, { t: "hello" }>).view)!.detach("s1");
+    pty.print("\x07");
+    await s.snapshot();
+    expect(on.of("act").filter((f) => f.bell)).toHaveLength(1);
+    hub.dispose();
+  });
+
   it("says when a shell stops running, and nothing of its changes of title", async () => {
     const { start, changes } = rig();
     const { s, pty } = start();

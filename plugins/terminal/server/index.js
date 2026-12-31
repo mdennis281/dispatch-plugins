@@ -67,6 +67,7 @@ class View {
   cursors = /* @__PURE__ */ new Map();
   snapping = /* @__PURE__ */ new Set();
   told = /* @__PURE__ */ new Map();
+  rang = /* @__PURE__ */ new Map();
   closed = false;
   send(frame) {
     if (!this.closed) this.sink.write(`${JSON.stringify(frame)}
@@ -81,6 +82,7 @@ class View {
   }
   detach(s) {
     this.cursors.delete(s);
+    this.rang.delete(s);
   }
   get behind() {
     return this.sink.writableLength > BACKLOG;
@@ -130,11 +132,17 @@ class View {
     this.send({ t: "act", s });
   }
   bell(s) {
-    this.send(this.cursors.has(s) ? { t: "bell", s } : { t: "act", s, bell: true });
+    const shown = this.cursors.has(s);
+    if (shown && this.behind) return;
+    const now = Date.now();
+    if (now - (this.rang.get(s) ?? 0) < ACTIVITY_MS) return;
+    this.rang.set(s, now);
+    this.send(shown ? { t: "bell", s } : { t: "act", s, bell: true });
   }
   gone(s) {
     this.cursors.delete(s);
     this.told.delete(s);
+    this.rang.delete(s);
     this.send({ t: "gone", s });
   }
   close() {
@@ -5708,7 +5716,7 @@ class Session {
       this.info.error = err.message;
     });
     child.on?.("error", (err) => {
-      this.info.error = err.message;
+      if (err.code !== "EIO" && err.code !== "EAGAIN") this.info.error = err.message;
     });
   }
   feed(data) {

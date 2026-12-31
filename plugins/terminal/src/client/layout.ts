@@ -54,8 +54,8 @@ export function remove(l: Layout, s: string): Layout {
 export function add(l: Layout, s: string, show = true): Layout {
   if (tabOf(l, s)) return show ? focus(l, s) : l;
   const tab: Tab = { id: s, root: { s }, active: s };
-  // The id may still be taken by the tab this session was split out of.
-  if (l.tabs.some((t) => t.id === tab.id)) tab.id = `${s}+`;
+  // The id may still be taken by a tab this session was split out of, and by more than one.
+  while (l.tabs.some((t) => t.id === tab.id)) tab.id += "+";
   return { tabs: [...l.tabs, tab], active: show || !l.active ? tab.id : l.active };
 }
 

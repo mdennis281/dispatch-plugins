@@ -106,6 +106,9 @@ describe("a real shell", () => {
     });
     await until("its end", () => session.info.status === "exited");
     expect(session.info.exitCode).toBe(137);
+    // The PTY's own end can come after the shell's.
+    await new Promise((r) => setTimeout(r, 200));
+    expect(session.info.error).toBeUndefined();
     expect(ev.gones).toEqual([]);
     session.close();
   });

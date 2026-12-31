@@ -158,8 +158,9 @@ export class Session {
     (child as { onError?: (fn: (err: Error) => void) => void }).onError?.((err) => {
       this.info.error = err.message;
     });
-    (child as { on?: (event: "error", fn: (err: Error) => void) => void }).on?.("error", (err) => {
-      this.info.error = err.message;
+    (child as { on?: (event: "error", fn: (err: NodeJS.ErrnoException) => void) => void }).on?.("error", (err) => {
+      // EIO is how a PTY on Linux ends once its shell has, and EAGAIN is nothing yet to read. node-pty passes over both.
+      if (err.code !== "EIO" && err.code !== "EAGAIN") this.info.error = err.message;
     });
   }
 

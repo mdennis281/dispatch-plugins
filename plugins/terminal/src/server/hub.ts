@@ -28,7 +28,7 @@ export interface Sink {
 const BACKLOG = 1024 * 1024;
 /** Output is gathered this long when it is coming fast. A lone keystroke's echo is sent at once. */
 const GATHER_MS = 5;
-/** At most one "something happened" a second per session that is not on screen. */
+/** At most one "something happened" a second per session that is not on screen, and one bell per session. */
 const ACTIVITY_MS = 1000;
 /**
  * A stream is ended after this and the page opens another, picking up where it
@@ -43,6 +43,7 @@ class View {
   private readonly cursors = new Map<string, number>();
   private readonly snapping = new Set<string>();
   private readonly told = new Map<string, number>();
+  private readonly rang = new Map<string, number>();
   private closed = false;
 
   constructor(
@@ -70,6 +71,8 @@ class View {
 
   detach(s: string): void {
     this.cursors.delete(s);
+    // The last one was a flash on screen. The next is to be marked on the tab, however soon.
+    this.rang.delete(s);
   }
 
   private get behind(): boolean {
@@ -129,12 +132,19 @@ class View {
   }
 
   bell(s: string): void {
-    this.send(this.cursors.has(s) ? { t: "bell", s } : { t: "act", s, bell: true });
+    const shown = this.cursors.has(s);
+    // A flash that comes late says nothing. A mark on the tab still does.
+    if (shown && this.behind) return;
+    const now = Date.now();
+    if (now - (this.rang.get(s) ?? 0) < ACTIVITY_MS) return;
+    this.rang.set(s, now);
+    this.send(shown ? { t: "bell", s } : { t: "act", s, bell: true });
   }
 
   gone(s: string): void {
     this.cursors.delete(s);
     this.told.delete(s);
+    this.rang.delete(s);
     this.send({ t: "gone", s });
   }
 

@@ -159,6 +159,18 @@ describe("Session", () => {
     expect(ev.gones).toEqual([session]);
   });
 
+  it("does not take the end of a PTY for a shell that could not start", () => {
+    const { session, pty } = open();
+    pty.last().fail("EAGAIN");
+    pty.last().fail("EIO");
+    pty.last().exit(1);
+    pty.last().fail("EIO");
+    expect(session.info).toMatchObject({ status: "exited", exitCode: 1 });
+    expect(session.info.error).toBeUndefined();
+    pty.last().fail("EBADF");
+    expect(session.info.error).toBe("read EBADF");
+  });
+
   it("goes when its shell ends well, and stays when a signal killed it", () => {
     vi.useFakeTimers();
     try {

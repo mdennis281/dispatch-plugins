@@ -14639,7 +14639,7 @@ function remove(l2, s15) {
 function add(l2, s15, show = true) {
   if (tabOf(l2, s15)) return show ? focus(l2, s15) : l2;
   const tab = { id: s15, root: { s: s15 }, active: s15 };
-  if (l2.tabs.some((t) => t.id === tab.id)) tab.id = `${s15}+`;
+  while (l2.tabs.some((t) => t.id === tab.id)) tab.id += "+";
   return { tabs: [...l2.tabs, tab], active: show || !l2.active ? tab.id : l2.active };
 }
 function focus(l2, s15) {

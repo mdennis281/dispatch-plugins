@@ -10,6 +10,7 @@ export class FakePty implements Pty {
   killed = false;
   private data: Array<(d: string) => void> = [];
   private exits: Array<(e: { exitCode: number; signal?: number }) => void> = [];
+  private errors: Array<(err: Error) => void> = [];
   onData(fn: (d: string) => void) {
     this.data.push(fn);
     return { dispose() {} };
@@ -17,6 +18,12 @@ export class FakePty implements Pty {
   onExit(fn: (e: { exitCode: number; signal?: number }) => void) {
     this.exits.push(fn);
     return { dispose() {} };
+  }
+  on(_event: "error", fn: (err: Error) => void) {
+    this.errors.push(fn);
+  }
+  fail(code: string) {
+    for (const fn of this.errors) fn(Object.assign(new Error(`read ${code}`), { code }));
   }
   print(d: string) {
     for (const fn of this.data) fn(d);

@@ -39,6 +39,11 @@ describe("layout", () => {
     let l = L.split(L.add(L.EMPTY, "a"), "a", "b", "row");
     l = L.add(L.remove(l, "a"), "a");
     expect(new Set(l.tabs.map((t) => t.id)).size).toBe(2);
+    // Split and moved out once more, both of the ids it had are taken.
+    l = L.split(l, "a", "c", "row");
+    l = L.add(L.remove(l, "a"), "a");
+    expect(new Set(l.tabs.map((t) => t.id)).size).toBe(3);
+    expect(L.activeTab(l)!.active).toBe("a");
   });
 
   it("follows what is really running", () => {
