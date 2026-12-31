@@ -57,6 +57,13 @@ describe("routes", () => {
     expect(pty.made.every((p) => p.killed)).toBe(true);
   });
 
+  it("stops there when they are all asked for at once", async () => {
+    const { post, pty } = rig();
+    const all = await Promise.all(Array.from({ length: 60 }, () => post("/sessions", { project: "p1", cols: 80, rows: 24 })));
+    expect(all.filter((r) => r.status === 409)).toHaveLength(20);
+    expect(pty.made).toHaveLength(40);
+  });
+
   it("keeps a setting the schema allows, and says why it refuses another", async () => {
     const { t, post } = rig();
     expect(await post("/prefs", { fontSize: 15 })).toMatchObject({ status: 200 });

@@ -22,6 +22,13 @@ export interface PaneProps {
   extra?: MenuPart[];
 }
 
+/**
+ * Takes the keyboard from the terminal when a question is put over it: Enter
+ * would run what is on the prompt's line. The kit's dialog leaves the focus
+ * where it is, and its Button takes no ref.
+ */
+const focusButton = (around: HTMLElement | null) => around?.querySelector("button")?.focus();
+
 export function Pane({ session, focused, grab, onFocus, onCommand, extra }: PaneProps) {
   const env = useEnv();
   const { link, ui } = env;
@@ -124,7 +131,9 @@ export function Pane({ session, focused, grab, onFocus, onCommand, extra }: Pane
               >
                 Paste, and don't ask again
               </ui.Button>
-              <ui.Button onClick={() => answer(false)}>Cancel</ui.Button>
+              <span ref={focusButton} style={{ display: "contents" }}>
+                <ui.Button onClick={() => answer(false)}>Cancel</ui.Button>
+              </span>
               <ui.Button variant="primary" onClick={() => answer(true)}>
                 Paste
               </ui.Button>

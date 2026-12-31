@@ -15,6 +15,7 @@ import type { HostState, Prefs } from "../protocol.js";
 import { copyText, readClipboard, safePaste } from "./clipboard.js";
 import { commandFor, isMac, type Command } from "./keys.js";
 import type { Link, Viewer } from "./link.js";
+import { resetInTurn, resizeInTurn } from "./redraw.js";
 import { isLight, schemeFor } from "./schemes.js";
 import { createStore } from "./store.js";
 
@@ -208,21 +209,21 @@ export class TermView implements Viewer {
   }
 
   resized(cols: number, rows: number): void {
-    if (cols === this.term.cols && rows === this.term.rows) return;
-    this.term.resize(cols, rows);
-    if (!this.settled) return;
-    this.flash.set({ size: `${cols} × ${rows}` });
-    clearTimeout(this.sizeTimer);
-    this.sizeTimer = setTimeout(() => this.flash.set({ size: "" }), 900);
+    resizeInTurn(this.term, cols, rows, () => {
+      if (!this.settled) return;
+      this.flash.set({ size: `${cols} × ${rows}` });
+      clearTimeout(this.sizeTimer);
+      this.sizeTimer = setTimeout(() => this.flash.set({ size: "" }), 900);
+    });
   }
 
   /* ------------------------------------------------------------- output */
 
   snapshot(data: string, cols: number, rows: number): void | Promise<void> {
-    this.term.reset();
-    this.term.resize(cols, rows);
+    resetInTurn(this.term, cols, rows);
     const wait = this.output(data);
-    this.fit();
+    // Once it has that size, or it would be compared with the one before.
+    this.term.write("", () => this.fit());
     setTimeout(() => (this.settled = true), 500);
     return wait;
   }

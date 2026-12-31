@@ -133,7 +133,6 @@ export function activateWith(ctx: PluginContext, load: () => PtyModule): void {
       json(async (body) => {
         const project = text(body.project, 200);
         if (!project) throw new Refused(400, "project is required");
-        if (hub.size >= MAX_SESSIONS) throw new Refused(409, `${MAX_SESSIONS} terminals are open. Close one first.`);
         const cols = whole(body.cols, MAX_COLS, "cols");
         const rows = whole(body.rows, MAX_ROWS, "rows");
         const p = prefs();
@@ -146,6 +145,8 @@ export function activateWith(ctx: PluginContext, load: () => PtyModule): void {
           ctx.log.error("node-pty did not load", err);
           throw new Refused(500, `Terminals cannot run here: ${err instanceof Error ? err.message : String(err)}`);
         }
+        // Last, with nothing awaited from here to `add`: requests sent together would all pass it.
+        if (hub.size >= MAX_SESSIONS) throw new Refused(409, `${MAX_SESSIONS} terminals are open. Close one first.`);
         const s = new Session({
           id: randomUUID(),
           projectId: project,

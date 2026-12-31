@@ -1,3 +1,4 @@
+import { Terminal } from "@xterm/headless";
 import { describe, expect, it } from "vitest";
 import { terminalEnv } from "../src/server/env.js";
 import { OutputLog } from "../src/server/log.js";
@@ -53,6 +54,38 @@ describe("Session", () => {
     expect(snap.data).toContain("\x1b[?2004h");
     expect(snap.data).not.toContain("and later");
     expect(session.log.since(snap.offset)).toBe(" and later");
+  });
+
+  it("carries over what the serializer leaves out: the region, the mouse's encoding and the cursor", async () => {
+    const { session, pty } = open();
+    const redrawn = async () => {
+      const { data, cols, rows } = await session.snapshot();
+      const page = new Terminal({ cols, rows, allowProposedApi: true });
+      // What a page showed before must not show through.
+      await new Promise<void>((r) => page.write("\x1b[?25l", r));
+      page.reset();
+      await new Promise<void>((r) => page.write(data, r));
+      return page;
+    };
+    const core = (t: Terminal) => (t as unknown as { _core: any })._core;
+    const lines = (t: Terminal) => Array.from({ length: t.rows }, (_, y) => t.buffer.active.getLine(t.buffer.active.baseY + y)!.translateToString(true));
+
+    pty.last().print("$ ");
+    expect(core(await redrawn()).coreService.isCursorHidden).toBe(false);
+
+    // A status line at the bottom, and a program that scrolls what is above it.
+    pty.last().print("\x1b[?1049h\x1b[?1000h\x1b[?1006h\x1b[?25l\x1b[4 q\x1b[5;1Hstatus\x1b[1;4r\x1b[4;1Hlast");
+    const page = await redrawn();
+    expect(core(page).coreMouseService.activeEncoding).toBe("SGR");
+    expect(core(page).coreService.isCursorHidden).toBe(true);
+    expect(core(page).coreService.decPrivateModes).toMatchObject({ cursorStyle: "underline", cursorBlink: false });
+    expect(page.buffer.active).toMatchObject({ cursorX: 4, cursorY: 3 });
+    await new Promise<void>((r) => page.write("\r\nmore", r));
+    expect(lines(page)).toEqual(["", "", "last", "more", "status"]);
+
+    // Origin mode counts from the region's top.
+    pty.last().print("\x1b[2;4r\x1b[?6h\x1b[2;3H");
+    expect((await redrawn()).buffer.active).toMatchObject({ cursorX: 2, cursorY: 2 });
   });
 
   it("answers a program's questions itself, once, and in the page's colours", async () => {

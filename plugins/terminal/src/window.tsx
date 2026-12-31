@@ -80,7 +80,8 @@ const ui: Kit = {
   Dialog: ({ open, onClose, title, icon, description, children, footer }) =>
     open ? (
       <div className="dw-scrim" onPointerDown={(e) => e.target === e.currentTarget && onClose()} onKeyDown={(e) => e.key === "Escape" && onClose()}>
-        <div className="dw-dialog" role="dialog" aria-modal="true">
+        {/* Focusable, so that a click on its text does not take Escape away from it. */}
+        <div className="dw-dialog" role="dialog" aria-modal="true" tabIndex={-1}>
           <h2>
             {icon}
             {title}

@@ -19,7 +19,7 @@ import { Unicode11Addon } from "@xterm/addon-unicode11";
 import { Terminal } from "@xterm/headless";
 import type { Colors, SessionInfo } from "../protocol.js";
 import { OutputLog } from "./log.js";
-import type { Pty, PtyModule } from "./native.js";
+import { release, type Pty, type PtyModule } from "./native.js";
 import type { Shell } from "./shells.js";
 
 /** Characters kept for views that reconnect. */
@@ -137,6 +137,7 @@ export class Session {
       if (this.pty === child && !this.finished) this.feed(data);
     });
     child.onExit(({ exitCode }) => {
+      release(child);
       if (this.pty !== child) return;
       this.pty = undefined;
       this.info.status = "exited";
@@ -177,7 +178,12 @@ export class Session {
     return new Promise((resolve) =>
       // An empty write is called back in turn, once everything before it is on the screen.
       this.screen.write("", () =>
-        resolve({ data: this.serializer.serialize(), offset, cols: this.screen.cols, rows: this.screen.rows }),
+        resolve({
+          data: this.serializer.serialize() + unserialized(this.screen),
+          offset,
+          cols: this.screen.cols,
+          rows: this.screen.rows,
+        }),
       ),
     );
   }
@@ -271,6 +277,34 @@ export class Session {
     }
     return true;
   }
+}
+
+/** Where xterm keeps what its public API does not tell. The serializer reads `_core` too, and the versions are pinned. */
+interface Core {
+  coreService: { isCursorHidden: boolean; decPrivateModes: { cursorStyle?: "block" | "underline" | "bar"; cursorBlink?: boolean } };
+  coreMouseService: { activeEncoding: string };
+  buffer: { scrollTop: number; scrollBottom: number };
+}
+
+/** The state a program relies on that the serializer leaves out. To be written after what it made. */
+function unserialized(screen: Terminal): string {
+  const { coreService, coreMouseService, buffer } = (screen as unknown as { _core: Core })._core;
+  const { cursorStyle, cursorBlink } = coreService.decPrivateModes;
+  const encoding = { SGR: 1006, SGR_PIXELS: 1016 }[coreMouseService.activeEncoding];
+  let data = encoding ? `\x1b[?${encoding}h` : "";
+  if (cursorStyle) data += `\x1b[${{ block: 1, underline: 3, bar: 5 }[cursorStyle] + (cursorBlink ? 0 : 1)} q`;
+  // Said either way: a page's terminal keeps its cursor hidden through a reset.
+  data += coreService.isCursorHidden ? "\x1b[?25l" : "\x1b[?25h";
+  const { originMode } = screen.modes;
+  const { scrollTop: top, scrollBottom: bottom } = buffer;
+  const region = top > 0 || bottom < screen.rows - 1;
+  if (region) data += `\x1b[${top + 1};${bottom + 1}r`;
+  // Setting the region sends the cursor home, and so does origin mode, which also counts from the region's top.
+  if (region || originMode) {
+    const { cursorX, cursorY } = screen.buffer.active;
+    data += `\x1b[${cursorY + 1 - (originMode ? top : 0)};${cursorX + 1}H`;
+  }
+  return data;
 }
 
 /** `file://host/C:/x%20y` → `C:/x y`. */

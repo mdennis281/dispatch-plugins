@@ -1,7 +1,8 @@
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 import { loadPty, materialize } from "../src/server/native.js";
@@ -46,7 +47,44 @@ it("makes its copy again when somebody has changed it", () => {
   expect(readFileSync(join(dir, "lib", "index.js"))).toEqual(readFileSync(join(source, "lib", "index.js")));
 });
 
+it("clears away old copies, but none that a running Dispatch has loaded", () => {
+  const cache = join(root, "swept");
+  const old = new Date(Date.now() - 48 * 60 * 60 * 1000);
+  const gone = spawnSync(process.execPath, ["-e", ""]).pid;
+  const make = (name: string, pid?: number) => {
+    mkdirSync(join(cache, name), { recursive: true });
+    utimesSync(join(cache, name), old, old);
+    if (pid) writeFileSync(join(cache, `${name}.${pid}.in-use`), "");
+  };
+  make("unmarked");
+  make("ended", gone);
+  make("running", process.pid);
+  const dir = materialize(join(plugin, "native", "linux-x64"), cache);
+  expect(existsSync(dir)).toBe(true);
+  expect(readdirSync(cache).sort()).toEqual([`${basename(dir)}`, `${basename(dir)}.${process.pid}.in-use`, "running", `running.${process.pid}.in-use`].sort());
+});
+
 describe("a real shell", () => {
+  it.runIf(process.platform === "win32")("leaves nothing behind when it exits by itself", async () => {
+    const pty = loadPty(plugin, join(root, "live"));
+    const conhosts = () => {
+      const query = `@(Get-CimInstance Win32_Process -Filter "ParentProcessId=${process.pid}" | Where-Object Name -match 'conhost|OpenConsole').Count`;
+      return Number(spawnSync("powershell.exe", ["-NoProfile", "-Command", query], { encoding: "utf8" }).stdout);
+    };
+    const pipes = () => process.getActiveResourcesInfo().filter((r) => r === "PipeWrap" || r === "MessagePort").length;
+    const before = { conhosts: conhosts(), pipes: pipes() };
+    const sessions = [0, 1, 2].map(
+      (n) =>
+        new Session({
+          id: `exits-${n}`, projectId: "p", shell: { id: "cmd", label: "cmd", kind: "cmd", file: "cmd.exe", args: ["/c", "exit 3"] }, cwd: root,
+          cols: 80, rows: 24, scrollback: 100, env: terminalEnv(process.env, "0"), pty, colors: () => undefined, events: events(),
+        }),
+    );
+    await until("the exits", () => sessions.every((s) => s.info.exitCode === 3));
+    await until("the workers to end", () => pipes() <= before.pipes);
+    await until("the consoles to end", () => conhosts() <= before.conhosts);
+  });
+
   it("runs a command, takes a resize, and dies when closed", async () => {
     const pty = loadPty(plugin, join(root, "live"));
     // cmd on Windows: it is there on every one, and starts in a tenth of PowerShell's time.

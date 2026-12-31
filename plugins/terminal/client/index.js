@@ -233,13 +233,14 @@ class Link {
       case "o": {
         const viewer = this.viewers.get(frame.s);
         const at2 = this.offsets.get(frame.s);
-        if (!viewer || at2 !== void 0 && frame.n <= at2) return;
-        if (at2 !== frame.n - frame.d.length) {
+        if (!viewer || at2 === void 0 || frame.n <= at2) return;
+        const start = frame.n - frame.d.length;
+        if (at2 < start) {
           this.offsets.delete(frame.s);
           return this.tellAttach(frame.s);
         }
         this.offsets.set(frame.s, frame.n);
-        return viewer.output(frame.d);
+        return viewer.output(frame.d.slice(at2 - start));
       }
       case "size":
         if (!this.viewers.has(frame.s)) return;
@@ -14223,6 +14224,19 @@ function commandFor(e, mac) {
   return void 0;
 }
 const keyLabel = (win, mac) => isMac ? mac : win;
+function resizeInTurn(term, cols, rows, done) {
+  term.write("", () => {
+    if (cols === term.cols && rows === term.rows) return;
+    term.resize(cols, rows);
+    done();
+  });
+}
+function resetInTurn(term, cols, rows) {
+  term.write("", () => {
+    term.reset();
+    term.resize(cols, rows);
+  });
+}
 const BEHIND = 256 * 1024;
 const FIT_MS = 60;
 const FONT = '"JetBrains Mono", "Cascadia Code", "Cascadia Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace';
@@ -14388,19 +14402,18 @@ class TermView {
     if (size.cols !== this.term.cols || size.rows !== this.term.rows) this.link.resize(this.id, size.cols, size.rows);
   }
   resized(cols, rows) {
-    if (cols === this.term.cols && rows === this.term.rows) return;
-    this.term.resize(cols, rows);
-    if (!this.settled) return;
-    this.flash.set({ size: `${cols} × ${rows}` });
-    clearTimeout(this.sizeTimer);
-    this.sizeTimer = setTimeout(() => this.flash.set({ size: "" }), 900);
+    resizeInTurn(this.term, cols, rows, () => {
+      if (!this.settled) return;
+      this.flash.set({ size: `${cols} × ${rows}` });
+      clearTimeout(this.sizeTimer);
+      this.sizeTimer = setTimeout(() => this.flash.set({ size: "" }), 900);
+    });
   }
   /* ------------------------------------------------------------- output */
   snapshot(data, cols, rows) {
-    this.term.reset();
-    this.term.resize(cols, rows);
+    resetInTurn(this.term, cols, rows);
     const wait = this.output(data);
-    this.fit();
+    this.term.write("", () => this.fit());
     setTimeout(() => this.settled = true, 500);
     return wait;
   }
@@ -14757,6 +14770,10 @@ function Menu({ at: at2, end, parts, onClose }) {
     document.body
   );
 }
+const focusButton = (around) => {
+  var _a2;
+  return (_a2 = around == null ? void 0 : around.querySelector("button")) == null ? void 0 : _a2.focus();
+};
 function Pane({ session, focused, grab, onFocus, onCommand, extra }) {
   const env = useEnv();
   const { link, ui: ui3 } = env;
@@ -14849,7 +14866,7 @@ function Pane({ session, focused, grab, onFocus, onCommand, extra }) {
               children: "Paste, and don't ask again"
             }
           ),
-          /* @__PURE__ */ jsx(ui3.Button, { onClick: () => answer(false), children: "Cancel" }),
+          /* @__PURE__ */ jsx("span", { ref: focusButton, style: { display: "contents" }, children: /* @__PURE__ */ jsx(ui3.Button, { onClick: () => answer(false), children: "Cancel" }) }),
           /* @__PURE__ */ jsx(ui3.Button, { variant: "primary", onClick: () => answer(true), children: "Paste" })
         ] }),
         children: /* @__PURE__ */ jsx("pre", { className: "dt dt-preview", children: paste.text.slice(0, 5e3) })

@@ -12,7 +12,7 @@
  * half-written or altered one is made again rather than loaded.
  */
 import { createHash, randomUUID } from "node:crypto";
-import { chmodSync, cpSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
+import { chmodSync, cpSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -72,8 +72,10 @@ export function materialize(source: string, root: string): string {
       return false;
     }
   };
+  mkdirSync(root, { recursive: true, mode: 0o700 });
+  // Before anything else, so that another Dispatch sweeping now leaves this copy alone.
+  writeFileSync(join(root, `${want}.${process.pid}${IN_USE}`), "");
   if (!good()) {
-    mkdirSync(root, { recursive: true, mode: 0o700 });
     // Beside it and renamed, so another Dispatch starting now never sees half of it.
     const part = join(root, `${want}.${randomUUID()}`);
     try {
@@ -94,10 +96,34 @@ export function materialize(source: string, root: string): string {
   return dest;
 }
 
-/** Old copies, once nothing has them open. Windows refuses while something does, which is the point. */
+/** Beside the copies, `<copy>.<pid>.in-use`: a process that has loaded that copy. Not inside, where it would change the hash. */
+const IN_USE = ".in-use";
+
+function runs(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+
+/**
+ * Old copies that no running Dispatch uses. Two of them can be on different
+ * versions, and a copy is read again with every terminal: on a Mac its
+ * spawn-helper, on Windows its worker.
+ */
 function sweep(root: string, keep: string): void {
-  for (const name of readdirSync(root)) {
-    if (name === keep) continue;
+  const names = readdirSync(root);
+  const used = new Set([keep]);
+  for (const name of names) {
+    if (!name.endsWith(IN_USE)) continue;
+    const [copy, pid] = name.split(".");
+    if (runs(Number(pid))) used.add(copy!);
+    else rmSync(join(root, name), { force: true });
+  }
+  for (const name of names) {
+    if (used.has(name) || name.endsWith(IN_USE)) continue;
     const path = join(root, name);
     try {
       // A copy being made right now is not an old one.
@@ -106,6 +132,29 @@ function sweep(root: string, keep: string): void {
       /* in use */
     }
   }
+}
+
+/**
+ * Everything node-pty still holds for a shell that has exited. On Windows it
+ * lets go of nothing by itself: a worker thread, the pipe that is typed into
+ * and, kept alive by that pipe, a conhost.exe stay for every shell that ended.
+ *
+ * `kill` ends the worker. It would also look up what shares a console with the
+ * shell's pid and kill all of it, but that pid is free by now and may be
+ * somebody else's, so it is taken away first. The pipe has no public way to
+ * close it. The version of node-pty is pinned, and test/native.test.ts checks
+ * that this still works on it.
+ */
+export function release(pty: Pty): void {
+  if (process.platform !== "win32") return;
+  const agent = (pty as { _agent?: { _innerPid: number; inSocket: { destroy(): void } } })._agent;
+  if (agent) agent._innerPid = 0;
+  try {
+    pty.kill();
+  } catch {
+    /* already gone */
+  }
+  agent?.inSocket.destroy();
 }
 
 export function loadPty(pluginDir: string, root = cacheRoot()): PtyModule {

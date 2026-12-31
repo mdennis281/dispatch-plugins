@@ -203,14 +203,17 @@ export class Link {
       case "o": {
         const viewer = this.viewers.get(frame.s);
         const at = this.offsets.get(frame.s);
-        if (!viewer || (at !== undefined && frame.n <= at)) return;
-        // A hole, or output with no screen under it. The whole screen again puts it right.
-        if (at !== frame.n - frame.d.length) {
+        // No offset: the whole screen has been asked for and is on its way, with this in it.
+        if (!viewer || at === undefined || frame.n <= at) return;
+        const start = frame.n - frame.d.length;
+        // A hole. The whole screen again puts it right.
+        if (at < start) {
           this.offsets.delete(frame.s);
           return this.tellAttach(frame.s);
         }
         this.offsets.set(frame.s, frame.n);
-        return viewer.output(frame.d);
+        // Attaching again resumes from what was here then, and more may have come since.
+        return viewer.output(frame.d.slice(at - start));
       }
       case "size":
         // Left just now: its screen did not change, so neither may what we say of it.

@@ -1,7 +1,9 @@
+import { Terminal } from "@xterm/headless";
 import { describe, expect, it, vi } from "vitest";
 import type { Frame, SessionInfo } from "../src/protocol.js";
 import * as L from "../src/client/layout.js";
 import { cut, Link, type Viewer } from "../src/client/link.js";
+import { resetInTurn, resizeInTurn } from "../src/client/redraw.js";
 import { FIXED, schemeFor } from "../src/client/schemes.js";
 import { cleanTitle } from "../src/client/titles.js";
 import { commandFor } from "../src/client/keys.js";
@@ -95,6 +97,25 @@ it("takes few keys from the shell, and leaves the rest", () => {
   expect(commandFor(key("KeyF", "c"), true)).toBeUndefined();
 });
 
+it("resizes and resets a terminal in turn with its output", async () => {
+  const term = new Terminal({ cols: 10, rows: 3, allowProposedApi: true });
+  const line = (y: number) => term.buffer.active.getLine(y)!.translateToString(true);
+  const changes: string[] = [];
+  const settle = () => new Promise<void>((r) => term.write("", r));
+  // Its right edge is that of the old size.
+  term.write("\x1b[999Cx");
+  resizeInTurn(term as never, 20, 3, () => changes.push(`${term.cols}`));
+  resizeInTurn(term as never, 20, 3, () => changes.push("again"));
+  await settle();
+  expect(line(0)).toBe(`${" ".repeat(9)}x`);
+  expect(changes).toEqual(["20"]);
+  term.write("stale");
+  resetInTurn(term as never, 12, 3);
+  term.write("fresh");
+  await settle();
+  expect([term.cols, line(0), line(1)]).toEqual([12, "fresh", ""]);
+});
+
 describe("Link", () => {
   const info = (id: string): SessionInfo => ({
     id, projectId: "p", shell: "bash", shellLabel: "bash", shellKind: "bash", title: "", cwd: "/", cols: 80, rows: 24, status: "running", createdAt: 1,
@@ -181,6 +202,29 @@ describe("Link", () => {
     await until("the request", () => t.calls.length === 1);
     expect(t.calls[0]).toEqual(["views/v1/attach", { s: "s" }]);
     expect(t.seen).toEqual(["snap:"]);
+    t.link.close();
+  });
+
+  it("takes the new part of output it partly has, and asks once however much follows a hole", async () => {
+    const t = rig();
+    t.link.attach("s", t.viewer);
+    t.link.open();
+    await until("a stream", () => t.streams.length === 1);
+    const send = (d: string, n: number) => t.streams[0]!.send({ t: "o", s: "s", d, n });
+    t.streams[0]!.send(t.hello("s"));
+    t.streams[0]!.send({ t: "snap", s: "s", cols: 80, rows: 24, d: "", n: 10 });
+    send("abc", 13);
+    // An attach from 11 answered after 13 had come.
+    send("bcde", 15);
+    await until("the output", () => t.seen.length === 3);
+    expect(t.seen).toEqual(["snap:", "abc", "de"]);
+    expect(t.calls).toEqual([]);
+    for (let n = 21; n < 31; n++) send("x", n);
+    t.streams[0]!.send({ t: "snap", s: "s", cols: 80, rows: 24, d: "all", n: 30 });
+    send("y", 31);
+    await until("the screen", () => t.seen.length === 5);
+    expect(t.seen.slice(3)).toEqual(["snap:all", "y"]);
+    expect(t.calls).toEqual([["views/v1/attach", { s: "s" }]]);
     t.link.close();
   });
 

@@ -1,6 +1,6 @@
 import { randomUUID, createHash } from "node:crypto";
-import { statSync, mkdirSync, cpSync, rmSync, renameSync, chmodSync, readFileSync, readdirSync, existsSync } from "node:fs";
-import { homedir, release } from "node:os";
+import { statSync, mkdirSync, writeFileSync, cpSync, rmSync, renameSync, chmodSync, readFileSync, readdirSync, existsSync } from "node:fs";
+import { homedir, release as release$1 } from "node:os";
 import { createRequire } from "node:module";
 import { join, basename, delimiter } from "node:path";
 import { execFile } from "node:child_process";
@@ -258,8 +258,9 @@ function materialize(source, root) {
       return false;
     }
   };
+  mkdirSync(root, { recursive: true, mode: 448 });
+  writeFileSync(join(root, `${want}.${process.pid}${IN_USE}`), "");
   if (!good()) {
-    mkdirSync(root, { recursive: true, mode: 448 });
     const part = join(root, `${want}.${randomUUID()}`);
     try {
       cpSync(source, part, { recursive: true });
@@ -277,15 +278,42 @@ function materialize(source, root) {
   sweep(root, want);
   return dest;
 }
+const IN_USE = ".in-use";
+function runs(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return err.code === "EPERM";
+  }
+}
 function sweep(root, keep) {
-  for (const name of readdirSync(root)) {
-    if (name === keep) continue;
+  const names = readdirSync(root);
+  const used = /* @__PURE__ */ new Set([keep]);
+  for (const name of names) {
+    if (!name.endsWith(IN_USE)) continue;
+    const [copy, pid] = name.split(".");
+    if (runs(Number(pid))) used.add(copy);
+    else rmSync(join(root, name), { force: true });
+  }
+  for (const name of names) {
+    if (used.has(name) || name.endsWith(IN_USE)) continue;
     const path = join(root, name);
     try {
       if (Date.now() - statSync(path).mtimeMs > 24 * 60 * 60 * 1e3) rmSync(path, { recursive: true, force: true });
     } catch {
     }
   }
+}
+function release(pty) {
+  if (process.platform !== "win32") return;
+  const agent = pty._agent;
+  if (agent) agent._innerPid = 0;
+  try {
+    pty.kill();
+  } catch {
+  }
+  agent?.inSocket.destroy();
 }
 function loadPty(pluginDir, root = cacheRoot()) {
   const platform = `${process.platform}-${process.arch}`;
@@ -5655,6 +5683,7 @@ class Session {
       if (this.pty === child && !this.finished) this.feed(data);
     });
     child.onExit(({ exitCode }) => {
+      release(child);
       if (this.pty !== child) return;
       this.pty = void 0;
       this.info.status = "exited";
@@ -5693,7 +5722,12 @@ class Session {
         // An empty write is called back in turn, once everything before it is on the screen.
         this.screen.write(
           "",
-          () => resolve({ data: this.serializer.serialize(), offset, cols: this.screen.cols, rows: this.screen.rows })
+          () => resolve({
+            data: this.serializer.serialize() + unserialized(this.screen),
+            offset,
+            cols: this.screen.cols,
+            rows: this.screen.rows
+          })
         )
       )
     );
@@ -5771,6 +5805,23 @@ class Session {
     }
     return true;
   }
+}
+function unserialized(screen) {
+  const { coreService, coreMouseService, buffer } = screen._core;
+  const { cursorStyle, cursorBlink } = coreService.decPrivateModes;
+  const encoding = { SGR: 1006, SGR_PIXELS: 1016 }[coreMouseService.activeEncoding];
+  let data = encoding ? `\x1B[?${encoding}h` : "";
+  if (cursorStyle) data += `\x1B[${{ block: 1, underline: 3, bar: 5 }[cursorStyle] + (cursorBlink ? 0 : 1)} q`;
+  data += coreService.isCursorHidden ? "\x1B[?25l" : "\x1B[?25h";
+  const { originMode } = screen.modes;
+  const { scrollTop: top, scrollBottom: bottom } = buffer;
+  const region = top > 0 || bottom < screen.rows - 1;
+  if (region) data += `\x1B[${top + 1};${bottom + 1}r`;
+  if (region || originMode) {
+    const { cursorX, cursorY } = screen.buffer.active;
+    data += `\x1B[${cursorY + 1 - (originMode ? top : 0)};${cursorX + 1}H`;
+  }
+  return data;
 }
 function cwdFromUrl(url, platform = process.platform) {
   try {
@@ -5936,7 +5987,7 @@ function activateWith(ctx, load) {
     return {
       shells: all.map(({ id, label, kind }) => ({ id, label, kind })),
       defaultShell: pickShell(all, prefs().defaultShell)?.id ?? "",
-      ...process.platform === "win32" ? { windowsBuild: Number(release().split(".")[2]) || 0 } : {}
+      ...process.platform === "win32" ? { windowsBuild: Number(release$1().split(".")[2]) || 0 } : {}
     };
   };
   const hub = new Hub({ prefs, host, changed: () => ctx.emit({ sessions: true }) });
@@ -5967,7 +6018,6 @@ function activateWith(ctx, load) {
       json(async (body) => {
         const project = text(body.project, 200);
         if (!project) throw new Refused(400, "project is required");
-        if (hub.size >= MAX_SESSIONS) throw new Refused(409, `${MAX_SESSIONS} terminals are open. Close one first.`);
         const cols = whole(body.cols, MAX_COLS, "cols");
         const rows = whole(body.rows, MAX_ROWS, "rows");
         const p2 = prefs();
@@ -5980,6 +6030,7 @@ function activateWith(ctx, load) {
           ctx.log.error("node-pty did not load", err);
           throw new Refused(500, `Terminals cannot run here: ${err instanceof Error ? err.message : String(err)}`);
         }
+        if (hub.size >= MAX_SESSIONS) throw new Refused(409, `${MAX_SESSIONS} terminals are open. Close one first.`);
         const s = new Session({
           id: randomUUID(),
           projectId: project,
