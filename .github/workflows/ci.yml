@@ -12,8 +12,10 @@
 # @dispatch/shared and @dispatch/plugin-sdk there, and points DISPATCH_REPO at
 # it; scripts/copy-dispatch-sdk.mjs (the root pnpm:devPreinstall) does the rest.
 #
-# GitHub-hosted runners only. This repository is public, and a self-hosted
-# runner would run any fork's pull request on the home network.
+# The Linux jobs run on our own Proxmox node, each in a new VM that is deleted
+# afterwards and cannot reach the home network (the gh-action-orchestrator
+# project). This repository is public, so a pull request from a fork gets
+# `ubuntu-latest` instead: a fork's code must never run on our hardware.
 name: CI
 
 on:
@@ -42,7 +44,7 @@ env:
 jobs:
   plugins:
     name: typecheck, build, bundles fresh, test
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'pve-medium' || 'ubuntu-latest' }}
     timeout-minutes: 20
 
     steps:
@@ -172,7 +174,7 @@ jobs:
   # dispatch-host never runs ps on Linux.
   linux-root:
     name: host-agent and remote-host on Debian 12, as root, through sshd
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'pve-medium' || 'ubuntu-latest' }}
     # No --init, on purpose: PID 1 here never reaps, so a killed process stays
     # a zombie. dispatch-host's process list leaves zombies out, and the sweep
     # test (an owner that died) proves it does.
