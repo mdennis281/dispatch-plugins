@@ -1,5 +1,6 @@
 /** The routes, against the test context. What the stream carries is hub.test.ts. */
 import { readFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { afterEach, describe, expect, it } from "vitest";
 import { createTestContext } from "@dispatch/plugin-sdk/testing";
 import type { SessionInfo } from "../src/protocol.js";
@@ -39,6 +40,14 @@ describe("routes", () => {
     expect(pty.last().killed).toBe(true);
     expect(((await t.routes.call("GET", "/sessions")).body as { sessions: unknown[] }).sessions).toEqual([]);
     expect(await post(`/sessions/${s.id}/input`, { d: "x", page: "a", seq: 2 })).toMatchObject({ status: 404 });
+  });
+
+  it("starts in the project's directory, and at home for Global", async () => {
+    const { t, post } = rig();
+    Object.assign(t.ctx.projects, { get: async (id: string) => ({ id, name: id, repoPath: tmpdir() }) });
+    const cwd = async (project: string) => ((await post("/sessions", { project, cols: 80, rows: 24 })).body as SessionInfo).cwd;
+    expect(await cwd("p1")).toBe(tmpdir());
+    expect(await cwd("__global__")).toBe(homedir());
   });
 
   it("refuses what is not JSON, and what is not a size", async () => {

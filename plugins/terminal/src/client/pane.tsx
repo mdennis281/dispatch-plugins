@@ -111,7 +111,7 @@ export function Pane({ session, focused, grab, staying, onFocus, onCommand, extr
           <ui.Button size="sm" leftIcon={<RotateCw className="size-3.5" />} onClick={() => (link.restart(session), view.focus())}>
             Start again
           </ui.Button>
-          <ui.Button size="sm" variant="ghost" onClick={() => link.end(session)}>
+          <ui.Button size="sm" variant="ghost" onClick={() => void link.end(session)}>
             Close
           </ui.Button>
         </div>

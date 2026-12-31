@@ -260,6 +260,28 @@ describe("Link", () => {
     t.link.close();
   });
 
+  it("counts a terminal as closed from the start, unless closing it fails", async () => {
+    const t = rig();
+    t.link.open();
+    await until("a stream", () => t.streams.length === 1);
+    t.streams[0]!.send(t.hello("a", "b"));
+    await until("the list", () => t.link.state.get().ready);
+    const ending = () => Object.keys(t.link.state.get().ending);
+    const done = t.link.end("a");
+    expect(ending()).toEqual(["a"]);
+    await done;
+    // Done, and still listed until the server says it has gone.
+    expect(ending()).toEqual(["a"]);
+    t.streams[0]!.send({ t: "gone", s: "a" });
+    await until("it to go", () => !t.link.state.get().sessions.a);
+    expect(ending()).toEqual([]);
+    t.answer(() => Response.json({ error: "no" }, { status: 500 }));
+    await t.link.end("b");
+    expect(ending()).toEqual([]);
+    expect(t.problems).toEqual(["no"]);
+    t.link.close();
+  });
+
   it("takes the same preferences again for no change", async () => {
     const t = rig();
     const before = t.link.state.get().prefs;

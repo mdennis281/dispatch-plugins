@@ -96,6 +96,8 @@ export class TermView implements Viewer {
       if (this.prefs.copyOnSelect && this.term.hasSelection()) void copyText(this.term.getSelection());
     });
     this.el.addEventListener("mousedown", () => {
+      // In use here again, perhaps after another page, and it may have had the focus all along.
+      this.fit();
       this.pointing = true;
       // xterm says what was selected when the button comes up, wherever that is. After that:
       document.addEventListener("mouseup", () => setTimeout(() => (this.pointing = false)), { capture: true, once: true });
@@ -279,6 +281,7 @@ export class TermView implements Viewer {
 
   /** From the on-screen keys. `cursor` is the last letter of an arrow, Home or End. */
   press(key: string | { cursor: string }): void {
+    this.fit();
     if (typeof key === "string") this.type(key);
     else this.type(`${this.term.modes.applicationCursorKeysMode ? "\x1bO" : "\x1b["}${key.cursor}`);
     this.term.scrollToBottom();
@@ -286,6 +289,7 @@ export class TermView implements Viewer {
 
   /** False keeps the key from the shell; the browser still acts on it unless it is prevented. */
   private key(e: KeyboardEvent): boolean {
+    if (e.type === "keydown") this.fit();
     if (e.isComposing) return true;
     const mod = isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
     const letter = letterOf(e);

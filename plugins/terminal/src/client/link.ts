@@ -32,6 +32,8 @@ export interface LinkState {
   /** False until the first `hello`: no sessions yet is not the same as none. */
   ready: boolean;
   sessions: Record<string, SessionInfo>;
+  /** Closed here, and not known to be gone yet. */
+  ending: Record<string, true>;
   /** Sessions that printed while nobody here was looking. */
   unread: Record<string, "output" | "bell">;
   prefs: Prefs;
@@ -57,6 +59,7 @@ export class Link {
     status: "connecting",
     ready: false,
     sessions: {},
+    ending: {},
     unread: {},
     prefs: DEFAULT_PREFS,
     host: { shells: [], defaultShell: "" },
@@ -195,7 +198,7 @@ export class Link {
       case "gone":
         this.offsets.delete(frame.s);
         this.queues.delete(frame.s);
-        return state.set((st) => ({ sessions: without(st.sessions, frame.s), unread: without(st.unread, frame.s) }));
+        return state.set((st) => ({ sessions: without(st.sessions, frame.s), ending: without(st.ending, frame.s), unread: without(st.unread, frame.s) }));
       case "act":
         if (this.viewers.has(frame.s)) return;
         return state.set((st) => ({
@@ -338,8 +341,9 @@ export class Link {
   restart(s: string): void {
     void this.ask(`sessions/${s}/restart`, {});
   }
-  end(s: string): void {
-    void this.ask(`sessions/${s}/close`, {});
+  async end(s: string): Promise<void> {
+    this.state.set((st) => ({ ending: { ...st.ending, [s]: true } }));
+    if (!(await this.ask(`sessions/${s}/close`, {}))) this.state.set((st) => ({ ending: without(st.ending, s) }));
   }
   setPrefs(patch: Partial<Prefs>): void {
     this.state.set((st) => ({ prefs: { ...st.prefs, ...patch } }));
@@ -350,12 +354,15 @@ export class Link {
     if (this.view) void this.ask("colors", colors, true);
   }
 
-  private async ask(path: string, body: unknown, quiet = false): Promise<void> {
+  /** Resolves to whether it was done. */
+  private async ask(path: string, body: unknown, quiet = false): Promise<boolean> {
     try {
       const res = await this.api.fetch(path, post(body));
       if (!res.ok && !quiet) this.onProblem(await errorOf(res));
+      return res.ok;
     } catch {
       if (!quiet) this.onProblem("Dispatch is not answering.");
+      return false;
     }
   }
 }

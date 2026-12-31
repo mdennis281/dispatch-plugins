@@ -58,7 +58,7 @@ export interface PageProps {
 export function TerminalPage({ project, store, ui }: PageProps) {
   const env = useEnv();
   const { link, popouts } = env;
-  const { status, problem, ready, sessions, prefs, host } = useStore(link.state, (s) => s);
+  const { status, problem, ready, sessions, ending, prefs, host } = useStore(link.state, (s) => s);
   const out = useStore(popouts!.out, (s) => s.sessions);
   const saved = useStore(store, (s) => s.layout);
   /** Being made, and to be put in a split: not to be given a tab of their own in the meantime. */
@@ -76,8 +76,9 @@ export function TerminalPage({ project, store, ui }: PageProps) {
   }, [link]);
 
   const mine = useMemo(
-    () => Object.values(sessions).filter((s) => s.projectId === project.id).sort((a, b) => a.createdAt - b.createdAt),
-    [sessions, project.id],
+    // One that is being closed has left the layout, and would be given a new tab until it is gone.
+    () => Object.values(sessions).filter((s) => s.projectId === project.id && !ending[s.id]).sort((a, b) => a.createdAt - b.createdAt),
+    [sessions, ending, project.id],
   );
   const layout = useMemo(() => {
     if (!ready) return L.EMPTY;
@@ -126,7 +127,7 @@ export function TerminalPage({ project, store, ui }: PageProps) {
   const split = (dir: L.Dir) => active && void start(undefined, { s: active, dir });
   const close = (s: string) => {
     change((l) => L.remove(l, s));
-    link.end(s);
+    void link.end(s);
   };
   const popOut = (s: string) => {
     const problem = popouts!.open(s);

@@ -82,6 +82,9 @@ function colorsOf(v: unknown): Colors | undefined {
 
 let running: Hub | undefined;
 
+/** Dispatch's id for work that belongs to no project. */
+const GLOBAL_PROJECT = "__global__";
+
 /** `load` is a parameter so that the tests can put a fake shell under the real routes. */
 export function activateWith(ctx: PluginContext, load: () => PtyModule): void {
   // Stored settings hold only what was changed, so the schema's defaults are ours to fill in.
@@ -147,7 +150,9 @@ export function activateWith(ctx: PluginContext, load: () => PtyModule): void {
         const p = prefs();
         const shell = pickShell(await shells(), text(body.shell, 200), p.defaultShell);
         if (!shell) throw new Refused(500, "no shell was found on this machine");
-        const wanted = [text(body.cwd), (await ctx.projects.get(project))?.repoPath, homedir()];
+        // Global is given a directory in Dispatch's own data. The page says "home", and means it.
+        const repo = project === GLOBAL_PROJECT ? undefined : (await ctx.projects.get(project))?.repoPath;
+        const wanted = [text(body.cwd), repo, homedir()];
         try {
           pty ??= load();
         } catch (err) {

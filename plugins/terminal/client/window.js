@@ -7363,6 +7363,7 @@ class Link {
       status: "connecting",
       ready: false,
       sessions: {},
+      ending: {},
       unread: {},
       prefs: DEFAULT_PREFS,
       host: { shells: [], defaultShell: "" }
@@ -7494,7 +7495,7 @@ class Link {
       case "gone":
         this.offsets.delete(frame.s);
         this.queues.delete(frame.s);
-        return state.set((st2) => ({ sessions: without(st2.sessions, frame.s), unread: without(st2.unread, frame.s) }));
+        return state.set((st2) => ({ sessions: without(st2.sessions, frame.s), ending: without(st2.ending, frame.s), unread: without(st2.unread, frame.s) }));
       case "act":
         if (this.viewers.has(frame.s)) return;
         return state.set((st2) => ({
@@ -7614,8 +7615,9 @@ class Link {
   restart(s15) {
     void this.ask(`sessions/${s15}/restart`, {});
   }
-  end(s15) {
-    void this.ask(`sessions/${s15}/close`, {});
+  async end(s15) {
+    this.state.set((st2) => ({ ending: { ...st2.ending, [s15]: true } }));
+    if (!await this.ask(`sessions/${s15}/close`, {})) this.state.set((st2) => ({ ending: without(st2.ending, s15) }));
   }
   setPrefs(patch) {
     this.state.set((st2) => ({ prefs: { ...st2.prefs, ...patch } }));
@@ -7625,12 +7627,15 @@ class Link {
     this.colors = colors;
     if (this.view) void this.ask("colors", colors, true);
   }
+  /** Resolves to whether it was done. */
   async ask(path, body, quiet = false) {
     try {
       const res = await this.api.fetch(path, post(body));
       if (!res.ok && !quiet) this.onProblem(await errorOf(res));
+      return res.ok;
     } catch {
       if (!quiet) this.onProblem("Dispatch is not answering.");
+      return false;
     }
   }
 }
@@ -21550,6 +21555,7 @@ class TermView {
       if (this.prefs.copyOnSelect && this.term.hasSelection()) void copyText(this.term.getSelection());
     });
     this.el.addEventListener("mousedown", () => {
+      this.fit();
       this.pointing = true;
       document.addEventListener("mouseup", () => setTimeout(() => this.pointing = false), { capture: true, once: true });
     }, true);
@@ -21710,6 +21716,7 @@ class TermView {
   }
   /** From the on-screen keys. `cursor` is the last letter of an arrow, Home or End. */
   press(key) {
+    this.fit();
     if (typeof key === "string") this.type(key);
     else this.type(`${this.term.modes.applicationCursorKeysMode ? "\x1BO" : "\x1B["}${key.cursor}`);
     this.term.scrollToBottom();
@@ -21717,6 +21724,7 @@ class TermView {
   /** False keeps the key from the shell; the browser still acts on it unless it is prevented. */
   key(e) {
     var _a2;
+    if (e.type === "keydown") this.fit();
     if (e.isComposing) return true;
     const mod = isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
     const letter = letterOf(e);
@@ -22022,7 +22030,7 @@ function Pane({ session: session2, focused, grab, staying, onFocus, onCommand, e
       /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "dt-dot", "data-bad": !!info.error || info.exitCode !== 0 }),
       /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "dt-grow", children: info.error ? `Could not start ${info.shellLabel}: ${info.error}` : `${info.shellLabel} ended with code ${info.exitCode ?? "unknown"}` }),
       /* @__PURE__ */ jsxRuntimeExports.jsx(ui4.Button, { size: "sm", leftIcon: /* @__PURE__ */ jsxRuntimeExports.jsx(RotateCw, { className: "size-3.5" }), onClick: () => (link.restart(session2), view.focus()), children: "Start again" }),
-      /* @__PURE__ */ jsxRuntimeExports.jsx(ui4.Button, { size: "sm", variant: "ghost", onClick: () => link.end(session2), children: "Close" })
+      /* @__PURE__ */ jsxRuntimeExports.jsx(ui4.Button, { size: "sm", variant: "ghost", onClick: () => void link.end(session2), children: "Close" })
     ] }),
     menu && /* @__PURE__ */ jsxRuntimeExports.jsx(Menu, { ...menu, parts: parts(), onClose: () => setMenu(void 0) }),
     paste && /* @__PURE__ */ jsxRuntimeExports.jsx(

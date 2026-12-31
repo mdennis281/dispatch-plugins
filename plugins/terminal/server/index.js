@@ -6068,6 +6068,7 @@ function colorsOf(v2) {
   return fg && bg && cursor ? { fg, bg, cursor } : void 0;
 }
 let running;
+const GLOBAL_PROJECT = "__global__";
 function activateWith(ctx, load) {
   const prefs = () => ({ ...DEFAULT_PREFS, ...ctx.settings.get() });
   let found;
@@ -6120,7 +6121,8 @@ function activateWith(ctx, load) {
         const p2 = prefs();
         const shell = pickShell(await shells(), text(body.shell, 200), p2.defaultShell);
         if (!shell) throw new Refused(500, "no shell was found on this machine");
-        const wanted = [text(body.cwd), (await ctx.projects.get(project))?.repoPath, homedir()];
+        const repo = project === GLOBAL_PROJECT ? void 0 : (await ctx.projects.get(project))?.repoPath;
+        const wanted = [text(body.cwd), repo, homedir()];
         try {
           pty ??= load();
         } catch (err) {
