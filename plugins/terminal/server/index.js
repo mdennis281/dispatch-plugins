@@ -5694,7 +5694,8 @@ class Session {
     child.onData((data) => {
       if (this.pty === child && !this.finished) this.feed(data);
     });
-    child.onExit(({ exitCode }) => {
+    child.onExit((e) => {
+      const exitCode = e.signal ? 128 + e.signal : e.exitCode;
       release(child, this.closed);
       if (this.pty !== child) return;
       this.pty = void 0;
@@ -5928,7 +5929,7 @@ async function windowsShells(m2) {
 }
 const KINDS = { bash: "bash", zsh: "zsh", fish: "fish", pwsh: "powershell" };
 function posixShells(m2) {
-  const listed = m2.etcShells().split("\n").map((l) => l.trim()).filter((l) => l.startsWith("/"));
+  const listed = m2.etcShells().split("\n").map((l) => l.trim()).filter((l) => l.startsWith("/") && basename(l) !== "sh");
   const paths = [m2.env.SHELL, ...listed, "/bin/zsh", "/bin/bash", "/bin/sh"];
   const byName = /* @__PURE__ */ new Map();
   for (const file of paths) {

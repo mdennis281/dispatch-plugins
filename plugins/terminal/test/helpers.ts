@@ -9,20 +9,20 @@ export class FakePty implements Pty {
   paused = false;
   killed = false;
   private data: Array<(d: string) => void> = [];
-  private exits: Array<(e: { exitCode: number }) => void> = [];
+  private exits: Array<(e: { exitCode: number; signal?: number }) => void> = [];
   onData(fn: (d: string) => void) {
     this.data.push(fn);
     return { dispose() {} };
   }
-  onExit(fn: (e: { exitCode: number }) => void) {
+  onExit(fn: (e: { exitCode: number; signal?: number }) => void) {
     this.exits.push(fn);
     return { dispose() {} };
   }
   print(d: string) {
     for (const fn of this.data) fn(d);
   }
-  exit(exitCode: number) {
-    for (const fn of this.exits) fn({ exitCode });
+  exit(exitCode: number, signal?: number) {
+    for (const fn of this.exits) fn({ exitCode, signal });
   }
   write(d: string) {
     this.typed.push(d);

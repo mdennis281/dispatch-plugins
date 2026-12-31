@@ -97,6 +97,19 @@ describe("a real shell", () => {
     await until("the consoles to end", () => conhosts() <= before.conhosts);
   });
 
+  it.runIf(process.platform !== "win32")("says so when a signal killed it", async () => {
+    const pty = loadPty(plugin, join(root, "live"));
+    const ev = events();
+    const session = new Session({
+      id: "killed", projectId: "p", shell: { id: "sh", label: "sh", kind: "other", file: "/bin/sh", args: ["-c", "sleep 2; kill -9 $$"] }, cwd: root,
+      cols: 80, rows: 24, scrollback: 100, env: terminalEnv(process.env, "0"), pty, colors: () => undefined, events: ev,
+    });
+    await until("its end", () => session.info.status === "exited");
+    expect(session.info.exitCode).toBe(137);
+    expect(ev.gones).toEqual([]);
+    session.close();
+  });
+
   it("runs a command, takes a resize, and dies when closed", async () => {
     const pty = loadPty(plugin, join(root, "live"));
     // cmd on Windows: it is there on every one, and starts in a tenth of PowerShell's time.

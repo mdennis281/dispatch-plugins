@@ -103,6 +103,8 @@ export function TerminalPage({ project, store, ui }: PageProps) {
   const active = tab?.active;
 
   const start = async (shell?: string, beside?: { s: string; dir: L.Dir }) => {
+    // What is on screen may never have been stored, and only what is stored stays while one is made.
+    if (ready) change((l) => l, true);
     setMaking((n) => n + 1);
     try {
       const near = beside && sessions[beside.s];

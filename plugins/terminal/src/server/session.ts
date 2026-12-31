@@ -142,7 +142,9 @@ export class Session {
       // A closed one goes on printing until it is dead, and its screen has gone.
       if (this.pty === child && !this.finished) this.feed(data);
     });
-    child.onExit(({ exitCode }) => {
+    child.onExit((e) => {
+      // Killed by a signal, node-pty says 0 and the signal. As a shell would put it:
+      const exitCode = e.signal ? 128 + e.signal : e.exitCode;
       release(child, this.closed);
       if (this.pty !== child) return;
       this.pty = undefined;

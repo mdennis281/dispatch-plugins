@@ -1,5 +1,5 @@
 import { Terminal } from "@xterm/headless";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { terminalEnv } from "../src/server/env.js";
 import { OutputLog } from "../src/server/log.js";
 import { cwdFromUrl, rgbReply, Session } from "../src/server/session.js";
@@ -159,6 +159,21 @@ describe("Session", () => {
     expect(ev.gones).toEqual([session]);
   });
 
+  it("goes when its shell ends well, and stays when a signal killed it", () => {
+    vi.useFakeTimers();
+    try {
+      const [well, killed] = [open(), open()];
+      vi.advanceTimersByTime(5000);
+      well.pty.last().exit(0, 0);
+      expect(well.ev.gones).toEqual([well.session]);
+      killed.pty.last().exit(0, 9);
+      expect(killed.ev.gones).toEqual([]);
+      expect(killed.session.info).toMatchObject({ status: "exited", exitCode: 137 });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("follows the title and the directory", async () => {
     const { session, pty } = open();
     pty.last().print("\x1b]0;vim notes.md\x07\x1b]7;file://box/srv/my%20app\x07\x07");
@@ -216,6 +231,14 @@ describe("shells", () => {
     );
     expect(shells.map((s) => s.file)).toEqual(["/usr/bin/fish", "/bin/bash"]);
     expect(shells[0]!.args).toEqual([]);
+  });
+
+  it("takes bash over the sh that /etc/shells names first, where nobody said which", async () => {
+    const etcShells = () => "/bin/sh\n/usr/bin/sh\n/bin/bash\n/usr/bin/bash\n/bin/dash\n";
+    const names = async (over: Partial<Machine>) => (await findShells(machine({ etcShells, ...over }), "")).map((s) => s.file);
+    expect((await names({ exists: (p) => p !== "/bin/zsh" }))[0]).toBe("/bin/bash");
+    expect((await names({ env: { SHELL: "/bin/sh" } }))[0]).toBe("/bin/sh");
+    expect(await names({ exists: (p) => p === "/bin/sh" })).toEqual(["/bin/sh"]);
   });
 
   it("makes a login shell on a Mac, for its PATH", async () => {

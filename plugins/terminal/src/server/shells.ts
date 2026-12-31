@@ -98,7 +98,8 @@ function posixShells(m: Machine): Shell[] {
     .etcShells()
     .split("\n")
     .map((l) => l.trim())
-    .filter((l) => l.startsWith("/"));
+    // Debian names /bin/sh first. It is the last resort, below, unless it is the person's own.
+    .filter((l) => l.startsWith("/") && basename(l) !== "sh");
   // The person's own first, so that it is the default.
   const paths = [m.env.SHELL, ...listed, "/bin/zsh", "/bin/bash", "/bin/sh"];
   const byName = new Map<string, Shell>();

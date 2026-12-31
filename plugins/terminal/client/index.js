@@ -15201,6 +15201,7 @@ function TerminalPage({ project, store, ui: ui3 }) {
   const tab = activeTab(layout);
   const active = tab == null ? void 0 : tab.active;
   const start = async (shell, beside) => {
+    if (ready) change((l2) => l2, true);
     setMaking((n) => n + 1);
     try {
       const near = beside && sessions[beside.s];
