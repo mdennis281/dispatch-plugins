@@ -1,0 +1,20 @@
+# A real terminal in Dispatch: a page under Controls, tabs, splits, pop-out windows.
+# Contract: Dispatch docs/plugins.md. How it works, and its limits: README.md.
+id: terminal
+name: Terminal
+version: 0.1.0
+dispatch: ">=1"
+description: >-
+  A full terminal under Controls: real PTY shells on the machine Dispatch runs
+  on, in tabs and splits, streamed live, with copy and paste, search, and any
+  session in a window of its own. Shells outlive the page, the tab and the
+  window; they end when you close them or Dispatch stops.
+homepage: https://github.com/mdennis281/dispatch-plugins/tree/main/plugins/terminal
+server: ./server/index.js
+# The page (index.js) and the pop-out window (window.html, window.js). This
+# directory, and only it, is served publicly at /plugins/terminal/.
+client: ./client/index.js
+settings: ./settings.schema.json
+capabilities:
+  - routes
+  - ui
