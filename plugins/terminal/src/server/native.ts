@@ -144,15 +144,22 @@ function sweep(root: string, keep: string): void {
  * somebody else's, so it is taken away first. The pipe has no public way to
  * close it. The version of node-pty is pinned, and test/native.test.ts checks
  * that this still works on it.
+ *
+ * `killed` says that `kill` has been called already, and then only the pipe is
+ * left to close. That call may still be waiting for its list, and falls back on
+ * the pid if none comes: were it 0 by then, Windows would take it to mean this
+ * process, and Dispatch would end itself.
  */
-export function release(pty: Pty): void {
+export function release(pty: Pty, killed: boolean): void {
   if (process.platform !== "win32") return;
   const agent = (pty as { _agent?: { _innerPid: number; inSocket: { destroy(): void } } })._agent;
-  if (agent) agent._innerPid = 0;
-  try {
-    pty.kill();
-  } catch {
-    /* already gone */
+  if (!killed) {
+    if (agent) agent._innerPid = 0;
+    try {
+      pty.kill();
+    } catch {
+      /* already gone */
+    }
   }
   agent?.inSocket.destroy();
 }

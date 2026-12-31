@@ -88,6 +88,19 @@ describe("Session", () => {
     expect((await redrawn()).buffer.active).toMatchObject({ cursorX: 2, cursorY: 2 });
   });
 
+  it("carries over a sequence that was cut in two", async () => {
+    const { session, pty } = open();
+    for (const [start, end] of [["\x1b[38;5;", "12mred"], ["\x1b]0;a ti", "tle\x07red"], ["\x1b", "[31mred"]] as const) {
+      pty.last().print(`\x1b[32mgreen${start}`);
+      expect((await session.snapshot()).data.endsWith(start)).toBe(true);
+      pty.last().print(end);
+      expect((await session.snapshot()).data.endsWith(start)).toBe(false);
+    }
+    // In more pieces than two.
+    for (const piece of ["\x1b[3", "8;5", ";1"]) pty.last().print(piece);
+    expect((await session.snapshot()).data.endsWith("\x1b[38;5;1")).toBe(true);
+  });
+
   it("answers a program's questions itself, once, and in the page's colours", async () => {
     const { session, pty } = open();
     pty.last().print("ab\x1b[6n\x1b[c\x1b]11;?\x07");

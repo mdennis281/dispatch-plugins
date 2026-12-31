@@ -38,7 +38,7 @@ Anybody who can use it has a shell as the user Dispatch runs as. That is an owne
 - Stopping or restarting Dispatch, updating it included, ends every terminal. Use tmux in one for work that must survive that.
 - On Linux the bundled PTY needs glibc; Alpine (musl) is not supported.
 - Two devices on one terminal share its size. The one used last decides.
-- 40 terminals at a time.
+- 40 terminals at a time, three of them in windows of their own. Each window keeps a connection open, and a browser allows six to one server.
 
 ## How it works
 

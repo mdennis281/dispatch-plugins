@@ -10,6 +10,7 @@ import { useEnv, type MenuPart } from "./kit.js";
 import * as L from "./layout.js";
 import { Menu, type MenuState } from "./menu.js";
 import { Pane, PoppedOut } from "./pane.js";
+import { MAX_WINDOWS } from "./popouts.js";
 import { schemeFor } from "./schemes.js";
 import { SettingsDialog } from "./settings.js";
 import { ShellIcon } from "./shell-icon.js";
@@ -121,7 +122,9 @@ export function TerminalPage({ project, store, ui }: PageProps) {
     link.end(s);
   };
   const popOut = (s: string) => {
-    if (!popouts!.open(s)) env.toast("The browser blocked the window. Allow pop-ups for Dispatch and try again.", "error");
+    const problem = popouts!.open(s);
+    if (problem === "blocked") env.toast("The browser blocked the window. Allow pop-ups for Dispatch and try again.", "error");
+    if (problem === "full") env.toast(`${MAX_WINDOWS} terminals can be in windows of their own at once. Bring one back first.`);
   };
 
   const command = (c: Command) => {

@@ -15,6 +15,7 @@ import { EnvContext, type Kit } from "./client/kit.js";
 import type { Api } from "./client/link.js";
 import { Pane } from "./client/pane.js";
 import { announce } from "./client/popouts.js";
+import { restoreShell } from "./client/shell-cache.js";
 import { ShellIcon } from "./client/shell-icon.js";
 import { createStore, useStore } from "./client/store.js";
 import { addStyles } from "./client/styles.js";
@@ -179,6 +180,7 @@ function PopOut() {
 }
 
 announce(session);
+restoreShell((html) => html.includes("./window.js")).catch(() => {});
 env.link.open();
 createRoot(document.getElementById("root")!).render(
   <EnvContext.Provider value={env}>

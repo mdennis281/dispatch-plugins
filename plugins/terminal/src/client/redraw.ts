@@ -18,7 +18,8 @@ export function resizeInTurn(term: Screen, cols: number, rows: number, done: () 
 
 /** An empty terminal of this size, for the snapshot that is written next. */
 export function resetInTurn(term: Screen, cols: number, rows: number): void {
-  term.write("", () => {
+  // CAN ends a sequence that is half here. `reset` leaves it open, and it would swallow the start of the snapshot.
+  term.write("\x18", () => {
     term.reset();
     term.resize(cols, rows);
   });

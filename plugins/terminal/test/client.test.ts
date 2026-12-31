@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 import type { Frame, SessionInfo } from "../src/protocol.js";
 import * as L from "../src/client/layout.js";
 import { cut, Link, type Viewer } from "../src/client/link.js";
+import { Popouts } from "../src/client/popouts.js";
+import { restoreShell } from "../src/client/shell-cache.js";
 import { resetInTurn, resizeInTurn } from "../src/client/redraw.js";
 import { FIXED, schemeFor } from "../src/client/schemes.js";
 import { cleanTitle } from "../src/client/titles.js";
@@ -114,6 +116,60 @@ it("resizes and resets a terminal in turn with its output", async () => {
   term.write("fresh");
   await settle();
   expect([term.cols, line(0), line(1)]).toEqual([12, "fresh", ""]);
+  // Half a sequence, whose other half is in the snapshot.
+  term.write("\x1b[38;5;");
+  resetInTurn(term as never, 12, 3);
+  term.write("mended");
+  await settle();
+  expect(line(0)).toBe("mended");
+});
+
+it("opens three windows and no more, whoever opened them, and the same one twice", () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  const opened: string[] = [];
+  vi.stubGlobal("window", { open: (_url: string, name: string) => (opened.push(name), { closed: false, close() {} }) });
+  vi.useFakeTimers();
+  try {
+    const p = new Popouts("/window.html");
+    p.out.set({ sessions: { elsewhere: true } });
+    expect([p.open("a"), p.open("b"), p.open("c")]).toEqual([undefined, undefined, "full"]);
+    expect(p.open("a")).toBeUndefined();
+    p.back("b");
+    expect(p.open("c")).toBeUndefined();
+    expect(opened).toEqual(["dt-a", "dt-b", "dt-a", "dt-c"]);
+    vi.stubGlobal("window", { open: () => null });
+    p.back("c");
+    expect(p.open("d")).toBe("blocked");
+  } finally {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("puts the app back where Dispatch's worker stored this window", async () => {
+  const entries = new Map<string, string>([["/", "ours"]]);
+  const cache = {
+    match: async (k: string) => (entries.has(k) ? new Response(entries.get(k)) : undefined),
+    delete: async (k: string) => entries.delete(k),
+    put: async (k: string, r: Response) => void entries.set(k, await r.text()),
+  };
+  vi.stubGlobal("caches", { keys: async () => ["shell"], open: async () => cache });
+  vi.stubGlobal("navigator", { serviceWorker: { controller: {} } });
+  let app = () => new Response("the app");
+  vi.stubGlobal("fetch", async () => app());
+  try {
+    const isOurs = (html: string) => html === "ours";
+    await restoreShell(isOurs, [0]);
+    expect(entries.get("/")).toBe("the app");
+    app = () => new Response("bad gateway", { status: 502 });
+    await restoreShell(isOurs, [0]);
+    expect(entries.get("/")).toBe("the app");
+    entries.set("/", "ours");
+    await restoreShell(isOurs, [0]);
+    expect(entries.has("/")).toBe(false);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
 
 describe("Link", () => {

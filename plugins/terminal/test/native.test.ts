@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
-import { loadPty, materialize } from "../src/server/native.js";
+import { loadPty, materialize, release } from "../src/server/native.js";
 import { terminalEnv } from "../src/server/env.js";
 import { Session } from "../src/server/session.js";
 import { findShells, pickShell, thisMachine } from "../src/server/shells.js";
@@ -62,6 +62,18 @@ it("clears away old copies, but none that a running Dispatch has loaded", () => 
   const dir = materialize(join(plugin, "native", "linux-x64"), cache);
   expect(existsSync(dir)).toBe(true);
   expect(readdirSync(cache).sort()).toEqual([`${basename(dir)}`, `${basename(dir)}.${process.pid}.in-use`, "running", `running.${process.pid}.in-use`].sort());
+});
+
+it.runIf(process.platform === "win32")("leaves the pid of a shell that is being killed alone", () => {
+  let ended = 0;
+  let kills = 0;
+  const pty = () => ({ _agent: { _innerPid: 42, inSocket: { destroy: () => ended++ } }, kill: () => kills++ });
+  const killed = pty();
+  release(killed as never, true);
+  expect([killed._agent._innerPid, kills, ended]).toEqual([42, 0, 1]);
+  const exited = pty();
+  release(exited as never, false);
+  expect([exited._agent._innerPid, kills, ended]).toEqual([0, 1, 2]);
 });
 
 describe("a real shell", () => {

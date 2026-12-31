@@ -21468,7 +21468,7 @@ function resizeInTurn(term, cols, rows, done) {
   });
 }
 function resetInTurn(term, cols, rows) {
-  term.write("", () => {
+  term.write("", () => {
     term.reset();
     term.resize(cols, rows);
   });
@@ -21848,6 +21848,8 @@ function Menu({ at: at2, end, parts, onClose }) {
   const [place, setPlace] = reactExports.useState();
   const close = reactExports.useRef(onClose);
   close.current = onClose;
+  const before = reactExports.useRef(document.activeElement);
+  const rows = () => [...box.current.querySelectorAll("button:not([disabled])")];
   reactExports.useLayoutEffect(() => {
     const { offsetWidth: w2, offsetHeight: h2 } = box.current;
     const left = end ? at2.x - w2 : at2.x;
@@ -21856,25 +21858,26 @@ function Menu({ at: at2, end, parts, onClose }) {
       top: Math.max(8, at2.y + h2 + 8 > innerHeight ? Math.min(at2.y - h2, innerHeight - h2 - 8) : at2.y)
     });
   }, [at2.x, at2.y, end]);
-  reactExports.useEffect(() => {
+  const placed = !!place;
+  reactExports.useLayoutEffect(() => {
     var _a2;
-    const before = document.activeElement;
-    const rows = () => [...box.current.querySelectorAll("button:not([disabled])")];
-    (_a2 = rows()[0]) == null ? void 0 : _a2.focus({ preventScroll: true });
+    if (placed) (_a2 = rows()[0]) == null ? void 0 : _a2.focus({ preventScroll: true });
+  }, [placed]);
+  reactExports.useEffect(() => {
     const onKey = (e) => {
-      var _a3;
+      var _a2;
       const all = rows();
       const at22 = all.indexOf(document.activeElement);
       const go = { ArrowDown: at22 + 1, ArrowUp: at22 - 1 + all.length, Home: 0, End: all.length - 1 };
-      if (e.key in go) (_a3 = all[go[e.key] % all.length]) == null ? void 0 : _a3.focus();
+      if (e.key in go) (_a2 = all[go[e.key] % all.length]) == null ? void 0 : _a2.focus();
       else if (e.key === "Escape" || e.key === "Tab") close.current();
       else return;
       e.preventDefault();
       e.stopPropagation();
     };
     const onDown = (e) => {
-      var _a3;
-      if (!((_a3 = box.current) == null ? void 0 : _a3.contains(e.target))) close.current();
+      var _a2;
+      if (!((_a2 = box.current) == null ? void 0 : _a2.contains(e.target))) close.current();
     };
     const away = () => close.current();
     document.addEventListener("keydown", onKey, true);
@@ -21882,11 +21885,12 @@ function Menu({ at: at2, end, parts, onClose }) {
     window.addEventListener("blur", away);
     window.addEventListener("resize", away);
     return () => {
+      var _a2;
       document.removeEventListener("keydown", onKey, true);
       document.removeEventListener("pointerdown", onDown, true);
       window.removeEventListener("blur", away);
       window.removeEventListener("resize", away);
-      if (document.activeElement === document.body) before == null ? void 0 : before.focus({ preventScroll: true });
+      if (document.activeElement === document.body) (_a2 = before.current) == null ? void 0 : _a2.focus({ preventScroll: true });
     };
   }, []);
   return reactDomExports.createPortal(
@@ -22103,6 +22107,22 @@ function announce(s15) {
   window.addEventListener("pagehide", () => say("gone"));
   window.addEventListener("pageshow", () => say("here"));
   say("here");
+}
+async function restoreShell(isOurs, waits = [0, 250, 1e3, 3e3]) {
+  var _a2;
+  if (!((_a2 = navigator.serviceWorker) == null ? void 0 : _a2.controller)) return;
+  for (const wait of waits) {
+    await new Promise((r8) => setTimeout(r8, wait));
+    for (const name of await caches.keys()) {
+      const cache = await caches.open(name);
+      const page = await cache.match("/");
+      if (!page || !isOurs(await page.text())) continue;
+      await cache.delete("/");
+      const app = await fetch("/", { cache: "no-store" });
+      if (app.ok) await cache.put("/", app);
+      return;
+    }
+  }
 }
 const LOOK = {
   powershell: [">_", "var(--p-cat-1)"],
@@ -22673,6 +22693,8 @@ function PopOut() {
   ] });
 }
 announce(session);
+restoreShell((html) => html.includes("./window.js")).catch(() => {
+});
 env.link.open();
 clientExports.createRoot(document.getElementById("root")).render(
   /* @__PURE__ */ jsxRuntimeExports.jsx(EnvContext.Provider, { value: env, children: /* @__PURE__ */ jsxRuntimeExports.jsx(PopOut, {}) })

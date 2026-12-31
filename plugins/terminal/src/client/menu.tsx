@@ -16,6 +16,8 @@ export function Menu({ at, end, parts, onClose }: MenuState & { onClose(): void 
   const [place, setPlace] = useState<{ left: number; top: number }>();
   const close = useRef(onClose);
   close.current = onClose;
+  const before = useRef(document.activeElement as HTMLElement | null);
+  const rows = () => [...box.current!.querySelectorAll<HTMLElement>("button:not([disabled])")];
 
   useLayoutEffect(() => {
     const { offsetWidth: w, offsetHeight: h } = box.current!;
@@ -26,10 +28,13 @@ export function Menu({ at, end, parts, onClose }: MenuState & { onClose(): void 
     });
   }, [at.x, at.y, end]);
 
+  // Once it has its place: until then it is hidden, and a hidden element cannot take the focus.
+  const placed = !!place;
+  useLayoutEffect(() => {
+    if (placed) rows()[0]?.focus({ preventScroll: true });
+  }, [placed]);
+
   useEffect(() => {
-    const before = document.activeElement as HTMLElement | null;
-    const rows = () => [...box.current!.querySelectorAll<HTMLElement>("button:not([disabled])")];
-    rows()[0]?.focus({ preventScroll: true });
     const onKey = (e: KeyboardEvent) => {
       const all = rows();
       const at = all.indexOf(document.activeElement as HTMLElement);
@@ -54,7 +59,7 @@ export function Menu({ at, end, parts, onClose }: MenuState & { onClose(): void 
       window.removeEventListener("blur", away);
       window.removeEventListener("resize", away);
       // Back to where the typing was, unless the choice moved it somewhere itself.
-      if (document.activeElement === document.body) before?.focus({ preventScroll: true });
+      if (document.activeElement === document.body) before.current?.focus({ preventScroll: true });
     };
   }, []);
 

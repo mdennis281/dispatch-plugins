@@ -14232,7 +14232,7 @@ function resizeInTurn(term, cols, rows, done) {
   });
 }
 function resetInTurn(term, cols, rows) {
-  term.write("", () => {
+  term.write("", () => {
     term.reset();
     term.resize(cols, rows);
   });
@@ -14707,6 +14707,8 @@ function Menu({ at: at2, end, parts, onClose }) {
   const [place, setPlace] = useState();
   const close = useRef(onClose);
   close.current = onClose;
+  const before = useRef(document.activeElement);
+  const rows = () => [...box.current.querySelectorAll("button:not([disabled])")];
   useLayoutEffect(() => {
     const { offsetWidth: w2, offsetHeight: h2 } = box.current;
     const left = end ? at2.x - w2 : at2.x;
@@ -14715,25 +14717,26 @@ function Menu({ at: at2, end, parts, onClose }) {
       top: Math.max(8, at2.y + h2 + 8 > innerHeight ? Math.min(at2.y - h2, innerHeight - h2 - 8) : at2.y)
     });
   }, [at2.x, at2.y, end]);
-  useEffect(() => {
+  const placed = !!place;
+  useLayoutEffect(() => {
     var _a2;
-    const before = document.activeElement;
-    const rows = () => [...box.current.querySelectorAll("button:not([disabled])")];
-    (_a2 = rows()[0]) == null ? void 0 : _a2.focus({ preventScroll: true });
+    if (placed) (_a2 = rows()[0]) == null ? void 0 : _a2.focus({ preventScroll: true });
+  }, [placed]);
+  useEffect(() => {
     const onKey = (e) => {
-      var _a3;
+      var _a2;
       const all = rows();
       const at22 = all.indexOf(document.activeElement);
       const go = { ArrowDown: at22 + 1, ArrowUp: at22 - 1 + all.length, Home: 0, End: all.length - 1 };
-      if (e.key in go) (_a3 = all[go[e.key] % all.length]) == null ? void 0 : _a3.focus();
+      if (e.key in go) (_a2 = all[go[e.key] % all.length]) == null ? void 0 : _a2.focus();
       else if (e.key === "Escape" || e.key === "Tab") close.current();
       else return;
       e.preventDefault();
       e.stopPropagation();
     };
     const onDown = (e) => {
-      var _a3;
-      if (!((_a3 = box.current) == null ? void 0 : _a3.contains(e.target))) close.current();
+      var _a2;
+      if (!((_a2 = box.current) == null ? void 0 : _a2.contains(e.target))) close.current();
     };
     const away = () => close.current();
     document.addEventListener("keydown", onKey, true);
@@ -14741,11 +14744,12 @@ function Menu({ at: at2, end, parts, onClose }) {
     window.addEventListener("blur", away);
     window.addEventListener("resize", away);
     return () => {
+      var _a2;
       document.removeEventListener("keydown", onKey, true);
       document.removeEventListener("pointerdown", onDown, true);
       window.removeEventListener("blur", away);
       window.removeEventListener("resize", away);
-      if (document.activeElement === document.body) before == null ? void 0 : before.focus({ preventScroll: true });
+      if (document.activeElement === document.body) (_a2 = before.current) == null ? void 0 : _a2.focus({ preventScroll: true });
     };
   }, []);
   return createPortal(
@@ -14961,6 +14965,62 @@ function PoppedOut({ session, background }) {
     ] })
   ] });
 }
+const RELOAD_MS = 700;
+const MAX_WINDOWS = 3;
+const channel = () => new BroadcastChannel("dispatch-terminal");
+class Popouts {
+  constructor(url) {
+    __publicField(this, "out", createStore({ sessions: {} }));
+    __publicField(this, "bus", channel());
+    __publicField(this, "windows", /* @__PURE__ */ new Map());
+    __publicField(this, "leaving", /* @__PURE__ */ new Map());
+    this.url = url;
+    this.bus.onmessage = (e) => {
+      const m2 = e.data;
+      if (m2.t === "here") this.mark(m2.s);
+      if (m2.t === "gone") {
+        clearTimeout(this.leaving.get(m2.s));
+        this.leaving.set(m2.s, setTimeout(() => this.unmark(m2.s), RELOAD_MS));
+      }
+    };
+    this.bus.postMessage({ t: "who" });
+    setInterval(() => {
+      for (const [s15, w2] of this.windows) if (w2.closed) this.unmark(s15);
+    }, 1e3);
+  }
+  mark(s15) {
+    clearTimeout(this.leaving.get(s15));
+    this.leaving.delete(s15);
+    if (!this.out.get().sessions[s15]) this.out.set((st2) => ({ sessions: { ...st2.sessions, [s15]: true } }));
+  }
+  unmark(s15) {
+    this.leaving.delete(s15);
+    this.windows.delete(s15);
+    this.out.set(({ sessions: { [s15]: _3, ...sessions } }) => ({ sessions }));
+  }
+  /** Why it did not open, if it did not. Must be called from a click. */
+  open(s15) {
+    const { sessions } = this.out.get();
+    if (!sessions[s15] && Object.keys(sessions).length >= MAX_WINDOWS) return "full";
+    const installed = ["window-controls-overlay", "standalone", "minimal-ui"].some((m2) => matchMedia(`(display-mode: ${m2})`).matches);
+    const w2 = window.open(`${this.url}#${encodeURIComponent(s15)}`, `dt-${s15}`, installed ? void 0 : "popup=yes,width=940,height=600");
+    if (!w2) return "blocked";
+    this.windows.set(s15, w2);
+    this.mark(s15);
+    return void 0;
+  }
+  front(s15) {
+    const w2 = this.windows.get(s15);
+    if (w2 && !w2.closed) w2.focus();
+    else this.bus.postMessage({ t: "front", s: s15 });
+  }
+  back(s15) {
+    var _a2;
+    this.bus.postMessage({ t: "back", s: s15 });
+    (_a2 = this.windows.get(s15)) == null ? void 0 : _a2.close();
+    this.unmark(s15);
+  }
+}
 function SettingsDialog({ ui: ui3, link, onClose }) {
   const { Dialog, Field, Select, Toggle, Button } = ui3;
   const { prefs, host } = useStore(link.state, (s15) => s15);
@@ -15148,7 +15208,9 @@ function TerminalPage({ project, store, ui: ui3 }) {
     link.end(s15);
   };
   const popOut = (s15) => {
-    if (!popouts.open(s15)) env.toast("The browser blocked the window. Allow pop-ups for Dispatch and try again.", "error");
+    const problem2 = popouts.open(s15);
+    if (problem2 === "blocked") env.toast("The browser blocked the window. Allow pop-ups for Dispatch and try again.", "error");
+    if (problem2 === "full") env.toast(`${MAX_WINDOWS} terminals can be in windows of their own at once. Bring one back first.`);
   };
   const command = (c) => {
     var _a2;
@@ -15456,59 +15518,6 @@ function Launcher({ project, busy, waiting, problem, onStart }) {
       s15.id === host.defaultShell && /* @__PURE__ */ jsx("kbd", { children: "Enter" })
     ] }, s15.id)) })
   ] });
-}
-const RELOAD_MS = 700;
-const channel = () => new BroadcastChannel("dispatch-terminal");
-class Popouts {
-  constructor(url) {
-    __publicField(this, "out", createStore({ sessions: {} }));
-    __publicField(this, "bus", channel());
-    __publicField(this, "windows", /* @__PURE__ */ new Map());
-    __publicField(this, "leaving", /* @__PURE__ */ new Map());
-    this.url = url;
-    this.bus.onmessage = (e) => {
-      const m2 = e.data;
-      if (m2.t === "here") this.mark(m2.s);
-      if (m2.t === "gone") {
-        clearTimeout(this.leaving.get(m2.s));
-        this.leaving.set(m2.s, setTimeout(() => this.unmark(m2.s), RELOAD_MS));
-      }
-    };
-    this.bus.postMessage({ t: "who" });
-    setInterval(() => {
-      for (const [s15, w2] of this.windows) if (w2.closed) this.unmark(s15);
-    }, 1e3);
-  }
-  mark(s15) {
-    clearTimeout(this.leaving.get(s15));
-    this.leaving.delete(s15);
-    if (!this.out.get().sessions[s15]) this.out.set((st2) => ({ sessions: { ...st2.sessions, [s15]: true } }));
-  }
-  unmark(s15) {
-    this.leaving.delete(s15);
-    this.windows.delete(s15);
-    this.out.set(({ sessions: { [s15]: _3, ...sessions } }) => ({ sessions }));
-  }
-  /** False when the browser blocked it. Must be called from a click. */
-  open(s15) {
-    const installed = ["window-controls-overlay", "standalone", "minimal-ui"].some((m2) => matchMedia(`(display-mode: ${m2})`).matches);
-    const w2 = window.open(`${this.url}#${encodeURIComponent(s15)}`, `dt-${s15}`, installed ? void 0 : "popup=yes,width=940,height=600");
-    if (!w2) return false;
-    this.windows.set(s15, w2);
-    this.mark(s15);
-    return true;
-  }
-  front(s15) {
-    const w2 = this.windows.get(s15);
-    if (w2 && !w2.closed) w2.focus();
-    else this.bus.postMessage({ t: "front", s: s15 });
-  }
-  back(s15) {
-    var _a2;
-    this.bus.postMessage({ t: "back", s: s15 });
-    (_a2 = this.windows.get(s15)) == null ? void 0 : _a2.close();
-    this.unmark(s15);
-  }
 }
 const xterm = `/**
  * Copyright (c) 2014 The xterm.js authors. All rights reserved.

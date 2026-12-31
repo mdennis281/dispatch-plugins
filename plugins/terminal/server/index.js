@@ -305,13 +305,15 @@ function sweep(root, keep) {
     }
   }
 }
-function release(pty) {
+function release(pty, killed) {
   if (process.platform !== "win32") return;
   const agent = pty._agent;
-  if (agent) agent._innerPid = 0;
-  try {
-    pty.kill();
-  } catch {
+  if (!killed) {
+    if (agent) agent._innerPid = 0;
+    try {
+      pty.kill();
+    } catch {
+    }
   }
   agent?.inSocket.destroy();
 }
@@ -5657,6 +5659,8 @@ class Session {
   serializer = new D();
   pty;
   unparsed = 0;
+  /** An escape sequence of which only the start has been printed so far. */
+  partial = "";
   paused = false;
   startedAt = 0;
   closed = false;
@@ -5683,7 +5687,7 @@ class Session {
       if (this.pty === child && !this.finished) this.feed(data);
     });
     child.onExit(({ exitCode }) => {
-      release(child);
+      release(child, this.closed);
       if (this.pty !== child) return;
       this.pty = void 0;
       this.info.status = "exited";
@@ -5707,6 +5711,7 @@ class Session {
     }
     this.screen.write(data, () => {
       this.unparsed -= data.length;
+      this.partial = coreOf(this.screen)._inputHandler._parser.currentState === GROUND ? "" : fromLastStart(this.partial + data);
       if (this.paused && this.unparsed < RESUME_AT) {
         this.paused = false;
         this.pty?.resume();
@@ -5723,7 +5728,7 @@ class Session {
         this.screen.write(
           "",
           () => resolve({
-            data: this.serializer.serialize() + unserialized(this.screen),
+            data: this.serializer.serialize() + unserialized(this.screen) + this.partial,
             offset,
             cols: this.screen.cols,
             rows: this.screen.rows
@@ -5806,8 +5811,15 @@ class Session {
     return true;
   }
 }
+const coreOf = (screen) => screen._core;
+const GROUND = 0;
+function fromLastStart(data) {
+  let i = data.length - 1;
+  while (i > 0 && !"\x1B".includes(data[i])) i--;
+  return data.slice(Math.max(i, 0));
+}
 function unserialized(screen) {
-  const { coreService, coreMouseService, buffer } = screen._core;
+  const { coreService, coreMouseService, buffer } = coreOf(screen);
   const { cursorStyle, cursorBlink } = coreService.decPrivateModes;
   const encoding = { SGR: 1006, SGR_PIXELS: 1016 }[coreMouseService.activeEncoding];
   let data = encoding ? `\x1B[?${encoding}h` : "";

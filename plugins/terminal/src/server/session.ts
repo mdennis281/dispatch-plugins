@@ -73,6 +73,8 @@ export class Session {
   private readonly serializer = new SerializeAddon();
   private pty: Pty | undefined;
   private unparsed = 0;
+  /** An escape sequence of which only the start has been printed so far. */
+  private partial = "";
   private paused = false;
   private startedAt = 0;
   private closed = false;
@@ -137,7 +139,7 @@ export class Session {
       if (this.pty === child && !this.finished) this.feed(data);
     });
     child.onExit(({ exitCode }) => {
-      release(child);
+      release(child, this.closed);
       if (this.pty !== child) return;
       this.pty = undefined;
       this.info.status = "exited";
@@ -164,6 +166,7 @@ export class Session {
     }
     this.screen.write(data, () => {
       this.unparsed -= data.length;
+      this.partial = coreOf(this.screen)._inputHandler._parser.currentState === GROUND ? "" : fromLastStart(this.partial + data);
       if (this.paused && this.unparsed < RESUME_AT) {
         this.paused = false;
         this.pty?.resume();
@@ -179,7 +182,7 @@ export class Session {
       // An empty write is called back in turn, once everything before it is on the screen.
       this.screen.write("", () =>
         resolve({
-          data: this.serializer.serialize() + unserialized(this.screen),
+          data: this.serializer.serialize() + unserialized(this.screen) + this.partial,
           offset,
           cols: this.screen.cols,
           rows: this.screen.rows,
@@ -284,11 +287,23 @@ interface Core {
   coreService: { isCursorHidden: boolean; decPrivateModes: { cursorStyle?: "block" | "underline" | "bar"; cursorBlink?: boolean } };
   coreMouseService: { activeEncoding: string };
   buffer: { scrollTop: number; scrollBottom: number };
+  _inputHandler: { _parser: { currentState: number } };
+}
+const coreOf = (screen: Terminal) => (screen as unknown as { _core: Core })._core;
+
+/** The parser's state between sequences. */
+const GROUND = 0;
+
+/** From the last character that starts a sequence, ESC or its one-character forms. Each of them ends the one before. */
+function fromLastStart(data: string): string {
+  let i = data.length - 1;
+  while (i > 0 && !"\x1b\x90\x98\x9b\x9d\x9e\x9f".includes(data[i]!)) i--;
+  return data.slice(Math.max(i, 0));
 }
 
 /** The state a program relies on that the serializer leaves out. To be written after what it made. */
 function unserialized(screen: Terminal): string {
-  const { coreService, coreMouseService, buffer } = (screen as unknown as { _core: Core })._core;
+  const { coreService, coreMouseService, buffer } = coreOf(screen);
   const { cursorStyle, cursorBlink } = coreService.decPrivateModes;
   const encoding = { SGR: 1006, SGR_PIXELS: 1016 }[coreMouseService.activeEncoding];
   let data = encoding ? `\x1b[?${encoding}h` : "";
